@@ -1,0 +1,41 @@
+# Relay settings. Edits take effect on the next page load; no restart needed
+# except for `port`.
+owner: J
+port: 4317
+
+claude:
+  command: claude          # the Claude Code CLI; uses your existing login/subscription
+  home: ~/.claude          # where Claude Code keeps session history
+  model: ""                # blank = the CLI's default model
+
+console:
+  # Folder Claude works in for new console threads. Point this at your local
+  # analysis folder so it can read your files (never production systems).
+  cwd: ~
+  allowed_tools: [Read, Glob, Grep]
+  disallowed_tools: [Bash, Write, Edit, NotebookEdit, WebFetch, WebSearch]
+
+sessions:
+  # Only actuarial sessions are shown and fed to memory. A session qualifies if
+  # it matches a project's keywords or `actuarial_keywords` in projects.yaml.
+  include_paths: []        # always include sessions whose folder contains one of these
+  exclude_paths: []        # never include sessions whose folder contains one of these
+  include_ids: []          # force-include by session id
+  exclude_ids: []          # force-exclude by session id
+
+memory:
+  max_chars: 120000        # cap on the memory digest handed to the console
+
+journal:
+  draft_window_days: 14    # "Draft entries" looks at sessions moved in this window
+  draft_max_sessions: 8
+
+task_types: [Communication, Analysis, Data refresh, Review & selection, Decision]
+
+# Rules every console turn and journal draft must follow.
+standing_rules:
+  - BI ultimate selection stays manual. Never automate it or propose automating it.
+  - Work only with J's own local files and analysis, never Aspire production systems or data.
+  - When reading Excel workbooks without opening Excel, never trust saved cell values; they may predate the OLAP/Power Pivot recalc. Read the refreshed pivot data first.
+  - Use concrete action verbs, not business jargon.
+  - Draft only. Nothing is sent to anyone without J's approval.

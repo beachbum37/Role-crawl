@@ -1,0 +1,5 @@
+# Business days skip weekends and these holidays.
+us_federal: true            # observed dates: Saturday -> Friday, Sunday -> Monday
+skip: []                    # federal holidays Aspire works, e.g. [Columbus Day, Veterans Day]
+extra: []                   # company days off, e.g.
+                            #   - { date: "2026-12-24", name: Christmas Eve }

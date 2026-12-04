@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relay Today</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div>
+      <div class="day" id="dayline">Today</div>
+      <h1 id="headline">Your day, ranked.</h1>
+      <div class="bd" id="bdbar" aria-label="Business days this month"></div>
+      <div class="hol" id="hol"></div>
+    </div>
+    <div>
+      <div class="day" style="margin-bottom:8px">Next up. Monthly work jumps ahead when it's close to due.</div>
+      <div class="next" id="next"></div>
+    </div>
+  </div>
+</header>
+
+<main class="grid">
+  <section class="card sess" aria-labelledby="sh">
+    <div class="hd"><h2 id="sh">Chat sessions</h2><span class="sub">Colour = project</span></div>
+    <div class="filt" id="filt" role="group" aria-label="Filter by project"></div>
+    <div id="sessions" class="slist"></div>
+    <div class="sub">Actuarial sessions only, from your Claude Code history and claude.ai threads in config. Dates are when each thread last moved.</div>
+  </section>
+
+  <div class="right">
+    <section class="card" aria-labelledby="th">
+      <div class="hd"><h2 id="th">Tasks by type of work</h2><span class="muted">Numbers = today's rank</span></div>
+      <div class="types" id="types"></div>
+      <form class="add" id="addf">
+        <label for="newt" class="sr">New task</label>
+        <input id="newt" placeholder="Add a task (Monday's list goes here)" autocomplete="off">
+        <select id="newp" aria-label="Project"></select>
+        <select id="newty" aria-label="Type of work"><option value="">Type: guess</option></select>
+        <button class="btn" type="submit">Add</button>
+      </form>
+    </section>
+
+    <section class="card" aria-labelledby="rh">
+      <div class="hd"><h2 id="rh">Projects at review</h2></div>
+      <p class="muted" style="margin:0">Nothing waiting on you. As jobs get automated, their output lands here for sign-off.</p>
+      <div class="pipe"><span class="chip blk">Monthly cycle</span><span class="t">Days 2–4 refresh</span><span class="muted">Runs as the Data Mason agent. Next step: route its output here.</span></div>
+      <div class="pipe"><span class="chip blk">Monthly cycle</span><span class="t">Day 5 stability review</span><span class="muted">Runs as the Loss Development agent. Next step: route its findings here.</span></div>
+      <div class="pipe"><span class="chip pnk">Never automated</span><span class="t">BI ultimate selection</span><span class="muted">Stays your manual pick. It appears in Tasks, not here.</span></div>
+    </section>
+
+    <section class="card ideas" aria-labelledby="ih">
+      <div class="hd"><h2 id="ih">Automation ideas</h2><span class="muted">New batch each day</span></div>
+      <div id="ideas" class="col"></div>
+    </section>
+
+    <section class="card jr" aria-labelledby="jh">
+      <div class="hd"><h2 id="jh">Journal</h2><button class="btn ghost sm" id="draftj" type="button">Draft from sessions</button></div>
+      <form id="jf" class="col">
+        <label for="jt" class="sr">New journal entry</label>
+        <textarea id="jt" placeholder="What did you decide or learn today?"></textarea>
+        <button class="btn" type="submit" style="align-self:flex-start">Save entry</button>
+      </form>
+      <div id="jmsg" class="muted" role="status"></div>
+      <div id="journal" class="col"></div>
+    </section>
+  </div>
+
+  <section class="card console" id="console" aria-labelledby="ch">
+    <div class="hd">
+      <h2 id="ch">Ask Relay</h2>
+      <span class="muted" id="thread">New thread · knows all your actuarial sessions</span>
+      <span class="acts"><button class="btn ghost sm" type="button" id="newthread">New thread</button><a class="btn ghost sm" href="/api/memory" target="_blank" rel="noopener">See what it remembers</a></span>
+    </div>
+    <div id="log" class="log" aria-live="polite"></div>
+    <form id="cf" class="cform">
+      <label for="cp" class="sr">Message</label>
+      <textarea id="cp" placeholder="e.g. Where did we land on PD liability limits, and what should I send Isaac?"></textarea>
+      <div class="crow">
+        <span class="muted">Runs your local Claude Code CLI on your subscription. Tools: read-only. Nothing is sent to anyone. Ctrl+Enter to send.</span>
+        <button class="btn ghost" type="button" id="stop" hidden>Stop</button>
+        <button class="btn" type="submit" id="send">Send</button>
+      </div>
+    </form>
+  </section>
+</main>
+<script src="/app.js" type="module"></script>
+</body>
+</html>

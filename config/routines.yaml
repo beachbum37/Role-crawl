@@ -1,0 +1,48 @@
+# Scheduled monthly work, by business day of month (weekends and holidays skipped).
+# lead = business days ahead that a routine jumps to the top. Default 2.
+# months = restrict to these calendar months (1-12), e.g. quarterly.
+default_lead: 2
+routines:
+  - id: m1
+    title: Indication data + triangles refresh
+    type: Data refresh
+    start_day: 2
+    end_day: 4
+    runs_as: Data Mason agent
+  - id: m2
+    title: Incurred triangle stability review
+    type: Review & selection
+    start_day: 5
+    end_day: 5
+    runs_as: Loss Development agent
+  - id: m3
+    title: BI ultimate selection (manual)
+    type: Review & selection
+    start_day: 5
+    end_day: 8
+    lead: 4
+    manual_only: true
+    note: Takes longer, so it surfaces 4 days early
+  - id: m4
+    title: Publish coverage-level indication + memo
+    type: Communication
+    start_day: 9
+    end_day: 9
+    note: Day not confirmed
+  - id: m5
+    title: Monthly new-business rate decision
+    type: Decision
+    start_day: 9
+    end_day: 9
+    note: Day not confirmed
+  - id: m6
+    title: Forecast trend update
+    type: Analysis
+    start_day: 10
+    end_day: 10
+  - id: m7
+    title: Cohort view (quarterly)
+    type: Analysis
+    start_day: 10
+    end_day: 10
+    months: [1, 4, 7, 10]

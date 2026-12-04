@@ -1,0 +1,49 @@
+# Projects, their colours, and the keywords that file a session under each.
+# A keyword in ALL CAPS of up to 4 letters (BI, PD) matches case-sensitively;
+# others ignore case. Multi-word keywords count for more than single words.
+projects:
+  - name: BI/PD limit severity
+    color: "#00a86b"
+    keywords: [BI severity, PD severity, PD liability, limit severity, "30/60", Snapsheet, policy limits, higher limits, BI, PD]
+  - name: Standard market strategy
+    color: "#d6336c"
+    keywords: [standard market, standard program, standard-market, Chandah]
+  - name: Bottom-line forecast
+    color: "#b07800"
+    keywords: [bottom-line forecast, bottom line forecast, bottom-line, completing the square, disposal rate, disposal-rate]
+  - name: Monthly cycle
+    color: "#101312"
+    keywords: [triangle, triangles, Data Mason, Loss Development agent, ultimate selection, BI ultimate, stability review, monthly cycle, indication memo, ratemaking department]
+  - name: Other
+    color: "#6b7280"
+    keywords: []
+
+# A session that matches none of the projects above is still kept (as Other)
+# if it mentions one of these. Everything else is left out.
+actuarial_keywords:
+  - actuarial
+  - actuary
+  - loss ratio
+  - severity
+  - pure premium
+  - rate adequacy
+  - ratemaking
+  - rate plan
+  - rate filing
+  - reserving
+  - IBNR
+  - LDF
+  - loss development
+  - earned premium
+  - written premium
+  - combined ratio
+  - credibility
+  - indication
+  - Kalman
+  - loss cost
+  - cohort
+  - new-business
+  - new business
+  - Power Pivot
+  - OLAP
+  - non-standard auto

@@ -1,0 +1,12 @@
+# Seed list for "My tasks", loaded into the database on first run only.
+# After that, add tasks in the app.
+tasks:
+  - title: Set up follow-up communications with Isaac
+    project: BI/PD limit severity
+    type: Communication
+  - title: Set up follow-up communications with Chandah
+    project: Standard market strategy
+    type: Communication
+  - title: Analyze where the bottom-line forecast stands (nothing active)
+    project: Bottom-line forecast
+    type: Analysis

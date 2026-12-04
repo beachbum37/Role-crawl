@@ -1,0 +1,2 @@
+{"type":"user","sessionId":"22222222-2222-2222-2222-222222222222","cwd":"/home/j/actuarial","timestamp":"2026-11-20T10:00:00.000Z","message":{"role":"user","content":"Check the BI ultimate selection against the new incurred triangle diagonal."}}
+{"type":"summary","summary":"BI ultimate vs new diagonal","leafUuid":"x"}

@@ -1,0 +1,20 @@
+# Automation idea pool. Two are served a day; accepted ones leave the pool.
+ideas:
+  - id: stale-pivot
+    saw: Your stale-pivot checks are manual
+    text: After the Days 2–4 refresh, compare the model's last-processed time with the file save time and flag stale OLAP cells before the stability review.
+  - id: bi-prefill
+    saw: BI ultimate is your longest monthly job
+    text: Pre-fill the selection sheet with last month's pick beside the new diagonal, so you start from the difference. You still make the pick.
+  - id: isaac-draft
+    saw: Isaac follow-ups track the severity work
+    text: When the severity analysis reruns, draft the Isaac update with the share of claims settling at the 30/60 limit.
+  - id: memo-template
+    saw: The indication memo repeats each month
+    text: Turn it into a template that fills from the refreshed triangles, leaving the narrative for you.
+  - id: forecast-rerun
+    saw: The forecast resets to booked each close
+    text: Queue the bottom-line rerun automatically on quarter close and post the diff here for review.
+  - id: chandah-note
+    saw: Standard-market questions arrive in pieces
+    text: Collect open standard-market questions into a weekly note for Chandah.
