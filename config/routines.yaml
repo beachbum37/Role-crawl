@@ -1,7 +1,14 @@
-# Scheduled monthly work, by business day of month (weekends and holidays skipped).
-# lead = business days ahead that a routine jumps to the top. Default 2.
-# months = restrict to these calendar months (1-12), e.g. quarterly.
+# Routines: recurring work on any cadence, each with its own lead window.
+#   cadence: monthly    start_day / end_day = business day of month (weekends + holidays skipped)
+#                       months: [..] limits it to some calendar months
+#   cadence: quarterly  same as monthly, in the month after each quarter closes (Jan, Apr, Jul, Oct)
+#   cadence: weekly     weekday: Monday..Friday (moves to the next business day on a holiday)
+#   (before a meeting:  needs the calendar, Phase 2)
+# lead = business days ahead that a routine jumps to the top of the list.
+# runs_as = the agent that does it; such routines show in "Projects at review".
+# manual_only = never automated; Relay will not propose automating it.
 default_lead: 2
+default_project: Monthly cycle
 routines:
   - id: m1
     title: Indication data + triangles refresh
@@ -13,7 +20,6 @@ routines:
     title: Incurred triangle stability review
     type: Review & selection
     start_day: 5
-    end_day: 5
     runs_as: Loss Development agent
   - id: m3
     title: BI ultimate selection (manual)
@@ -27,22 +33,18 @@ routines:
     title: Publish coverage-level indication + memo
     type: Communication
     start_day: 9
-    end_day: 9
     note: Day not confirmed
   - id: m5
     title: Monthly new-business rate decision
     type: Decision
     start_day: 9
-    end_day: 9
     note: Day not confirmed
   - id: m6
     title: Forecast trend update
     type: Analysis
     start_day: 10
-    end_day: 10
   - id: m7
     title: Cohort view (quarterly)
     type: Analysis
+    cadence: quarterly
     start_day: 10
-    end_day: 10
-    months: [1, 4, 7, 10]

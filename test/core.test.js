@@ -1,0 +1,96 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { createRelay } from '../lib/relay.js';
+import { check } from '../lib/permissions.js';
+import { loadConfig } from '../lib/config.js';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const CONFIG = path.join(ROOT, 'config');
+const fresh = () => fs.mkdtempSync(path.join(os.tmpdir(), 'relay-test-'));
+const mk = () => createRelay({ configDir: CONFIG, dataDir: fresh(), now: () => new Date(2026, 11, 4, 9) });
+
+test('permissions: regulators are draft only; unknown groups fall back to draft only', () => {
+  const p = loadConfig(CONFIG).permissions;
+  assert.equal(check(p, { trust_group: 'regulator' }, 'send').level, 'draft_only');
+  assert.equal(check(p, { trust_group: 'executive' }, 'send').level, 'approve');
+  assert.equal(check(p, { trust_group: 'nonsense' }, 'send').level, 'draft_only');
+  assert.equal(check({ groups: { x: { send: 'never' } } }, { trust_group: 'x' }, 'send').level, 'never');
+});
+
+test('seed tasks load once; commitments link to named people', () => {
+  const r = mk();
+  assert.equal(r.db.commitments().length, 3);
+  r.db.addPerson({ name: 'Isaac Newton', trust_group: 'executive' });
+  r.addCommitment({ title: 'Send Isaac the PD results' });
+  const c = r.db.commitments().at(-1);
+  assert.equal(c.person, 'Isaac Newton');
+  assert.equal(c.type, 'Communication');
+});
+
+test('approval check: queue, edit, approve, log; draft-only cannot be approved', () => {
+  const r = mk();
+  r.db.addPerson({ name: 'Isaac', trust_group: 'executive' });
+  r.db.addPerson({ name: 'State DOI', trust_group: 'regulator' });
+  const a = r.queueAction({ to: 'Isaac', subject: 'PD $15k', body: 'Draft', actor: 'test' });
+  assert.equal(a.status, 'pending');
+  r.decide(a.id, 'edit', { body: 'Edited draft' });
+  const done = r.decide(a.id, 'approve');
+  assert.equal(done.status, 'approved');
+  assert.equal(done.body, 'Edited draft');
+  const b = r.queueAction({ to: 'State DOI', body: 'Filing note', actor: 'test' });
+  assert.equal(b.status, 'draft_only');
+  assert.throws(() => r.decide(b.id, 'approve'), /Can't approve/);
+  // a stranger gets a card in the default (draft-only) group
+  assert.equal(r.queueAction({ to: 'New Person', body: 'Hi', actor: 'test' }).status, 'draft_only');
+  const events = r.db.actionLog().map((l) => l.event);
+  for (const e of ['drafted', 'edited', 'approved', 'person added']) assert.ok(events.includes(e), e);
+  assert.ok(r.db.actionLog().some((l) => l.permission === 'Regulator: send = draft_only'));
+});
+
+test('Automate turns an idea into a routine or a commitment', () => {
+  const r = mk();
+  const a = r.respondIdea('isaac-draft', 'yes', '2026-12-04');
+  assert.equal(a.created, 'routine');
+  assert.ok(r.allRoutines().some((x) => x.title === 'Draft the weekly Isaac severity update' && x.cadence === 'weekly'));
+  assert.equal(r.respondIdea('memo-template', 'yes', '2026-12-04').created, 'commitment');
+  assert.throws(() => r.addRoutine({ title: 'BI ultimate selection', runs_as: 'agent', start_day: 5 }, 'x'), /stays manual/);
+});
+
+test('weekly priorities: prompt until confirmed, then rank by them', () => {
+  const r = mk();
+  assert.equal(r.today().askPriorities, true);
+  r.setPriorities([{ text: 'Forecast', project: 'Bottom-line forecast' }]);
+  const t = r.today();
+  assert.equal(t.askPriorities, false);
+  const mine = t.open.filter((x) => x.kind === 'commitment');
+  assert.equal(mine[0].project, 'Bottom-line forecast');
+});
+
+test('MCP server lists tools and queues a draft into the same store', async () => {
+  const dataDir = fresh();
+  createRelay({ configDir: CONFIG, dataDir }).db.addPerson({ name: 'Chandah', trust_group: 'peer' });
+  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(ROOT, 'mcp.js')], { env: { ...process.env, RELAY_DATA_DIR: dataDir, RELAY_CONFIG_DIR: CONFIG } });
+  const out = [];
+  let buf = '';
+  child.stdout.on('data', (c) => { buf += c; let i; while ((i = buf.indexOf('\n')) >= 0) { out.push(JSON.parse(buf.slice(0, i))); buf = buf.slice(i + 1); } });
+  const msgs = [
+    { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } } },
+    { jsonrpc: '2.0', method: 'notifications/initialized' },
+    { jsonrpc: '2.0', id: 2, method: 'tools/list' },
+    { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'relay_queue_draft', arguments: { to: 'Chandah', subject: 'Standard market', body: 'Weekly note' } } },
+    { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'relay_today', arguments: {} } },
+  ];
+  child.stdin.end(msgs.map((m) => JSON.stringify(m)).join('\n') + '\n');
+  await new Promise((res) => child.on('close', res));
+  const byId = Object.fromEntries(out.map((m) => [m.id, m]));
+  assert.equal(byId[1].result.serverInfo.name, 'relay');
+  assert.deepEqual(byId[2].result.tools.map((t) => t.name).sort(), ['relay_action_log', 'relay_add_commitment', 'relay_people', 'relay_queue_draft', 'relay_today']);
+  assert.match(byId[3].result.content[0].text, /waits in Approvals/);
+  assert.match(byId[4].result.content[0].text, /Drafts waiting for approval: 1/);
+  assert.equal(out.length, 4); // no reply to the notification
+});

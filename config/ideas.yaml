@@ -1,20 +1,33 @@
-# Automation idea pool. Two are served a day; accepted ones leave the pool.
+# Automation idea pool. Two are served a day. "Automate" turns an idea into
+# what its `creates` block describes (a routine or a commitment) and logs it.
 ideas:
   - id: stale-pivot
     saw: Your stale-pivot checks are manual
     text: After the Days 2–4 refresh, compare the model's last-processed time with the file save time and flag stale OLAP cells before the stability review.
+    creates:
+      routine: { title: Check pivot freshness after the refresh, type: Data refresh, cadence: monthly, start_day: 4, end_day: 4, lead: 1, project: Monthly cycle }
   - id: bi-prefill
     saw: BI ultimate is your longest monthly job
     text: Pre-fill the selection sheet with last month's pick beside the new diagonal, so you start from the difference. You still make the pick.
+    creates:
+      routine: { title: Pre-fill the BI selection sheet (you still pick), type: Data refresh, cadence: monthly, start_day: 4, end_day: 4, lead: 1, project: Monthly cycle }
   - id: isaac-draft
     saw: Isaac follow-ups track the severity work
-    text: When the severity analysis reruns, draft the Isaac update with the share of claims settling at the 30/60 limit.
+    text: Each Friday, draft the Isaac update with the share of claims settling at the 30/60 limit, for your approval.
+    creates:
+      routine: { title: Draft the weekly Isaac severity update, type: Communication, cadence: weekly, weekday: Friday, lead: 1, project: BI/PD limit severity }
   - id: memo-template
     saw: The indication memo repeats each month
     text: Turn it into a template that fills from the refreshed triangles, leaving the narrative for you.
+    creates:
+      commitment: { title: Build the indication memo template, type: Analysis, project: Monthly cycle }
   - id: forecast-rerun
     saw: The forecast resets to booked each close
-    text: Queue the bottom-line rerun automatically on quarter close and post the diff here for review.
+    text: Queue the bottom-line rerun on each quarter close and post the diff here for review.
+    creates:
+      routine: { title: Rerun the bottom-line forecast and review the diff, type: Analysis, cadence: quarterly, start_day: 3, end_day: 5, project: Bottom-line forecast }
   - id: chandah-note
     saw: Standard-market questions arrive in pieces
     text: Collect open standard-market questions into a weekly note for Chandah.
+    creates:
+      routine: { title: Draft the weekly standard-market note for Chandah, type: Communication, cadence: weekly, weekday: Thursday, lead: 1, project: Standard market strategy }

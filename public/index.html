@@ -16,15 +16,24 @@
       <h1 id="headline">Your day, ranked.</h1>
       <div class="bd" id="bdbar" aria-label="Business days this month"></div>
       <div class="hol" id="hol"></div>
+      <div class="prichips" id="prichips"></div>
     </div>
     <div>
-      <div class="day" style="margin-bottom:8px">Next up. Monthly work jumps ahead when it's close to due.</div>
+      <div class="day nexthd"><span>Next up. Scheduled work jumps ahead when it's close to due.</span><a href="#appr" class="apbadge" id="apbadge" hidden></a></div>
       <div class="next" id="next"></div>
     </div>
   </div>
 </header>
 
 <main class="grid">
+  <section class="card pri" id="pri" aria-labelledby="prh" hidden>
+    <div class="hd"><h2 id="prh">Confirm this week's priorities</h2><span class="muted" id="prsub">Your list ranks against these all week.</span></div>
+    <form id="prf" class="col">
+      <div id="prrows" class="col"></div>
+      <div class="crow"><button class="btn" type="submit">Confirm priorities</button><button class="btn ghost" type="button" id="prcancel" hidden>Cancel</button></div>
+    </form>
+  </section>
+
   <section class="card sess" aria-labelledby="sh">
     <div class="hd"><h2 id="sh">Chat sessions</h2><span class="sub">Colour = project</span></div>
     <div class="filt" id="filt" role="group" aria-label="Filter by project"></div>
@@ -43,14 +52,18 @@
         <select id="newty" aria-label="Type of work"><option value="">Type: guess</option></select>
         <button class="btn" type="submit">Add</button>
       </form>
+      <form class="add" id="routf">
+        <label for="routt" class="sr">New routine</label>
+        <input id="routt" placeholder="Add a routine in plain words, e.g. every quarter close, rerun the forecast" autocomplete="off">
+        <button class="btn ghost" type="submit" id="routb">Read it</button>
+      </form>
+      <div id="routprev" class="routprev" hidden></div>
     </section>
 
     <section class="card" aria-labelledby="rh">
       <div class="hd"><h2 id="rh">Projects at review</h2></div>
       <p class="muted" style="margin:0">Nothing waiting on you. As jobs get automated, their output lands here for sign-off.</p>
-      <div class="pipe"><span class="chip blk">Monthly cycle</span><span class="t">Days 2–4 refresh</span><span class="muted">Runs as the Data Mason agent. Next step: route its output here.</span></div>
-      <div class="pipe"><span class="chip blk">Monthly cycle</span><span class="t">Day 5 stability review</span><span class="muted">Runs as the Loss Development agent. Next step: route its findings here.</span></div>
-      <div class="pipe"><span class="chip pnk">Never automated</span><span class="t">BI ultimate selection</span><span class="muted">Stays your manual pick. It appears in Tasks, not here.</span></div>
+      <div id="review" class="col"></div>
     </section>
 
     <section class="card ideas" aria-labelledby="ih">
@@ -70,18 +83,39 @@
     </section>
   </div>
 
+  <div class="row2">
+    <section class="card appr" id="appr" aria-labelledby="ah">
+      <div class="hd"><h2 id="ah">Approvals</h2><span class="muted">Nothing leaves without your OK</span><button class="btn ghost sm" id="showlog" type="button">Action log</button></div>
+      <div id="approvals" class="col"></div>
+      <div id="log" class="alog" hidden></div>
+    </section>
+
+    <section class="card ppl" aria-labelledby="ph">
+      <div class="hd"><h2 id="ph">People</h2><button class="btn ghost sm" id="seedp" type="button">Guess from sessions</button></div>
+      <div id="game"></div>
+      <div id="pmsg" class="muted" role="status"></div>
+      <div id="people" class="col"></div>
+      <form class="add" id="addperson">
+        <label for="pname" class="sr">Name</label>
+        <input id="pname" placeholder="Add a person" autocomplete="off">
+        <select id="pgroup" aria-label="Trust group"></select>
+        <button class="btn ghost" type="submit">Add</button>
+      </form>
+    </section>
+  </div>
+
   <section class="card console" id="console" aria-labelledby="ch">
     <div class="hd">
       <h2 id="ch">Ask Relay</h2>
       <span class="muted" id="thread">New thread · knows all your actuarial sessions</span>
       <span class="acts"><button class="btn ghost sm" type="button" id="newthread">New thread</button><a class="btn ghost sm" href="/api/memory" target="_blank" rel="noopener">See what it remembers</a></span>
     </div>
-    <div id="log" class="log" aria-live="polite"></div>
+    <div id="clog" class="log" aria-live="polite"></div>
     <form id="cf" class="cform">
       <label for="cp" class="sr">Message</label>
-      <textarea id="cp" placeholder="e.g. Where did we land on PD liability limits, and what should I send Isaac?"></textarea>
+      <textarea id="cp" placeholder="e.g. Where did we land on PD liability limits? Draft the Isaac update."></textarea>
       <div class="crow">
-        <span class="muted">Runs your local Claude Code CLI on your subscription. Tools: read-only. Nothing is sent to anyone. Ctrl+Enter to send.</span>
+        <span class="muted">Runs your local Claude Code CLI on your subscription. It can read files and queue drafts for your approval; it cannot send. Ctrl+Enter to send.</span>
         <button class="btn ghost" type="button" id="stop" hidden>Stop</button>
         <button class="btn" type="submit" id="send">Send</button>
       </div>

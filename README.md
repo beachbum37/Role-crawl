@@ -33,16 +33,30 @@ Then open http://localhost:4317.
 npm test
 ```
 
-## What's in this build (Phase 1, no email)
+## What's in this build (Phase 1 of the feature list, no email)
 
-- **Today view.** Merges the lists by the handoff rule: overdue, due-now and lead-window routines first; then your tasks in your order; then later routines. Done items drop out. Business days skip weekends and observed US federal holidays. The page refreshes itself every 5 minutes and at midnight, so the ranking moves with the business day without a manual reload.
-- **Chat sessions.** Read from `~/.claude/projects` (Claude Code history). **Only actuarial sessions are kept.** Each one is filed under a project by keyword (see below). claude.ai threads, which don't exist on disk, are listed in `config/sessions-manual.yaml`. Click **Continue this thread** to resume a Claude Code session in the console, or **Ask about this** for a claude.ai one.
-- **Ask Relay (console).** Each turn runs `claude -p` with a memory digest (`data/memory.md`) appended to the system prompt. The digest holds the standing rules, today's ranking, the journal, and a summary of every actuarial session with the path to its full transcript, so Claude can open the full history when the summary isn't enough. Tools are read-only (`Read, Glob, Grep`). **See what it remembers** shows the digest.
-- **Journal.** Your own entries, plus **Draft from sessions**, which asks the CLI for one entry per recently moved session. Drafted entries are marked **Auto-generated**.
-- **Automation ideas.** Two a day from `config/ideas.yaml`. Automate adds an idea to the backlog table and takes it out of the pool.
-- **Projects at review.** A static placeholder until agent output is routed there. BI ultimate never appears there.
+Built on the four core objects: **People, Commitments, Routines, Permissions**. Role-specific content (the actuarial cycle, projects, rules) lives in `config/`, not in code.
 
-Not in this build: approvals and the action log, People cards, the routines-from-plain-language editor, email, and Outlook.
+- **Today view.** Ranks work with the merge rule: routines that are overdue, due now or inside their lead window come first. Then your commitments, with those under this week's priorities first (in priority order) and the rest in your order (▲▼ to reorder). Then later routines. Done items drop out. Business days skip weekends and observed US federal holidays. The page refreshes itself, so the ranking moves with the business day.
+- **Weekly priorities.** Each new week, Relay asks you to confirm up to five priorities, pre-filled with last week's. Commitments under a priority's project rank first.
+- **#1 Approval check and action log.** Every outward action (send, share, schedule) is held in **Approvals** until you approve, edit or reject it. Each person's trust group decides what is allowed (`config/permissions.yaml`): regulators and reinsurers are draft-only, and anyone without a group is draft-only too. Phase 1 has no email connector, so an approved action is handed back to you (Copy, or Open in mail app, then I sent it). The **Action log** records who, what, when, and which permission applied.
+- **#2 People cards.** **Guess from sessions** reads your sessions and guesses each person's role, relationship, trust group and style. The setup game asks you to tap **Nailed it / Close / Not quite** for each card and shows how well Relay knew you. Commitments that name a person link to their card, and the trust group feeds #1. Phase 2 fills in the rest from Outlook.
+- **#3 Routines engine.** Cadences: monthly business day, quarter close, and weekly. "Before a meeting" needs the calendar (Phase 2). Each routine has its own lead window (BI ultimate: 4). Type a routine in plain words ("every quarter close, rerun the forecast"), check the preview, then add it. **Automate** on an idea turns it into the routine or commitment the idea describes. Routines marked `runs_as` show in **Projects at review**, and `manual_only` ones show as never automated.
+- **Chat sessions.** Read from `~/.claude/projects`, **actuarial sessions only**, each filed under a project by keyword. claude.ai threads come from `config/sessions-manual.yaml`. **Continue this thread** resumes a Claude Code session in the console.
+- **Ask Relay (console).** Runs `claude -p` with a memory digest (`data/memory.md`): standing rules, today's ranking, priorities, people, waiting drafts, journal, and a summary of every actuarial session with the path to its full transcript. Claude can read files (`Read, Glob, Grep`) and use Relay's tools to queue drafts and add commitments. **It cannot send.** **See what it remembers** shows the digest.
+- **Journal.** Your own entries, plus **Draft from sessions**. Drafted entries are marked **Auto-generated**.
+
+### Relay MCP server
+
+`mcp.js` is a small stdio MCP server over the same SQLite store. Tools: `relay_today`, `relay_people`, `relay_queue_draft`, `relay_add_commitment` and `relay_action_log`. The console uses it automatically. To give another MCP-capable tool (Claude Desktop, for example) the same memory, register:
+
+```json
+{ "mcpServers": { "relay": { "command": "node", "args": ["/path/to/Role-crawl/mcp.js"] } } }
+```
+
+Drafts queued from any tool still land in Approvals under the same permissions.
+
+Not built yet (Phase 2 and later): Outlook connector, role crawl and drafting in your voice, meeting briefs, promises owed, CC take-over, audio brief, phone approvals, Otter recaps, Salesforce.
 
 ## Configure
 
@@ -50,12 +64,13 @@ Edits to `config/*.yaml` apply on the next page load.
 
 | File | Controls |
 |---|---|
+| `permissions.yaml` | trust groups and what Relay may do for each: approve / draft_only / never |
 | `relay.yaml` | port, CLI command and model, console folder and tools, session include/exclude, standing rules |
 | `projects.yaml` | projects, colours, keywords that file a session under each, and the actuarial gate keywords |
-| `routines.yaml` | monthly schedule by business day: start/end day, lead window, quarterly months |
+| `routines.yaml` | routines: monthly / quarterly / weekly cadence, lead window, `runs_as`, `manual_only` |
 | `holidays.yaml` | US federal on/off, federal days Aspire works (`skip`), extra company days off |
 | `tasks.yaml` | seed task list (first run only; afterwards add tasks in the app) |
-| `ideas.yaml` | automation idea pool |
+| `ideas.yaml` | automation idea pool; `creates` says what Automate makes |
 | `sessions-manual.yaml` | claude.ai threads to show and remember |
 
 **Which sessions count as actuarial.** A session is kept if its title or first prompts match a project keyword or an `actuarial_keywords` entry. A short ALL-CAPS keyword such as `BI` or `PD` matches case-sensitively, and multi-word keywords outweigh single words, so "BI ultimate" files under Monthly cycle, not BI/PD. If a session is wrongly in or out, use `sessions.include_ids`, `exclude_ids`, `include_paths` or `exclude_paths` in `relay.yaml`. Relay's own background runs (journal drafts) are always left out.
@@ -66,20 +81,23 @@ Edits to `config/*.yaml` apply on the next page load.
 
 ```
 server.js            HTTP server + API (localhost only; POSTs need an X-Relay header)
+mcp.js               stdio MCP server over the same store
+lib/relay.js         core rules shared by both: today, approvals, people, routines, priorities
+lib/permissions.js   trust-group permission check
+lib/routines.js      routine cadences and status
 lib/bizdays.js       holidays + business-day math
 lib/ranking.js       the merge rule
 lib/sessions.js      reads ~/.claude session files, actuarial filter, project classifier
 lib/memory.js        builds the memory digest for the console
 lib/claude.js        runs the claude CLI and parses stream-json
-lib/db.js            SQLite schema and queries
+lib/db.js            SQLite schema and queries (people, commitments, routines, actions, log, ...)
 public/              the Today view (vanilla JS)
 config/              editable YAML
 data/                relay.db and memory.md (git-ignored)
 ```
 
-## Next steps (from the handoff, not built yet)
+## Next steps
 
-1. Approvals queue and action log, before anything can send.
-2. An MCP server over `relay.db`, so other AI tools read the same tasks, journal and memory.
-3. People cards seeded from names in your sessions.
-4. Phase 2: the Outlook connector.
+1. Phase 2: the Outlook connector (read-only first; sending only through Approvals), then the role crawl to pre-fill People cards and your voice by audience.
+2. Meeting briefs, promises owed, and Otter recaps through email.
+3. Phone approvals, using the same Approvals queue.

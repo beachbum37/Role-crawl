@@ -101,3 +101,59 @@ button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}
 .msg.err{border-left:4px solid #d4183d;background:var(--bg)}
 .cform textarea{width:100%;min-height:84px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg);font-size:16px;resize:vertical}
 .crow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px}.crow .muted{flex:1 1 300px;font-size:13px}
+
+/* header additions */
+.nexthd{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:8px}
+.apbadge{margin-left:auto;background:#04140d;color:#fff;border-radius:999px;padding:3px 12px;font-size:13px;font-weight:600;text-decoration:none}
+.prichips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;align-items:center;font-size:13px;font-weight:600}
+.prichips .pc{background:rgba(255,255,255,.85);color:#04140d;border-radius:6px;padding:2px 8px;display:inline-flex;gap:6px;align-items:center}
+.prichips button{background:transparent;border:1px solid rgba(4,20,13,.5);border-radius:6px;padding:1px 8px;font-size:12px;color:#04140d}
+
+/* priorities */
+.pri{grid-column:1/-1;border:2px solid var(--em)}
+.prow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.prow .n{font-weight:800;width:18px}
+.prow input,.prow select{min-height:40px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);font-size:15px}
+.prow input{flex:2 1 260px}.prow select{flex:1 1 180px}
+
+/* tasks additions */
+.task .ord{display:flex;flex-direction:column;flex:none}
+.task .ord button{border:0;background:transparent;color:var(--mute);font-size:11px;line-height:1;padding:1px 3px}
+.task .pr{color:var(--emd);font-weight:600}
+.routprev{border:1px dashed var(--line);border-radius:12px;padding:12px 14px;background:var(--bg);display:flex;flex-direction:column;gap:8px;font-size:14px}
+.routprev dl{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:0}.routprev dt{color:var(--mute)}.routprev dd{margin:0}
+
+/* second row */
+.row2{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:1000px){.row2{grid-template-columns:1fr}}
+.ac{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.ac .m{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--mute)}
+.ac .sub{font-weight:700}
+.ac textarea,.ac input{width:100%;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--panel);font-size:15px}
+.ac textarea{min-height:120px;resize:vertical}
+.ac .body{white-space:pre-wrap;font-size:14px;max-height:220px;overflow:auto}
+.ac .acts{display:flex;gap:8px;flex-wrap:wrap}
+.tag{font-size:12px;font-weight:600;border-radius:999px;padding:1px 9px;border:1px solid currentColor}
+.tag.pending{color:var(--emd)}.tag.draft_only{color:var(--pk)}.tag.approved{color:var(--mus)}
+.alog{font-size:13px;display:flex;flex-direction:column;gap:4px;max-height:360px;overflow:auto;border-top:1px solid var(--line);padding-top:10px}
+.alog div{display:grid;grid-template-columns:130px 1fr;gap:8px}.alog .p{color:var(--mute)}
+
+/* people */
+.ppl{background:light-dark(#fffbea,#211a06);border-color:light-dark(#f1e3a6,#4a3c10)}
+.pc2{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:3px;font-size:14px}
+.pc2 .nm{display:flex;gap:8px;align-items:center;font-weight:700;font-size:15px}
+.pc2 .nm .g{margin-left:auto}
+.pc2 .w{color:var(--mute);font-size:13px}
+.pc2 .lk{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.pc2 .lk button{border:1px solid var(--line);background:transparent;border-radius:8px;padding:2px 8px;font-size:12px}
+.game{background:var(--bg);border:2px solid var(--mus);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.game .q{font-size:13px;font-weight:600;color:var(--mus)}
+.game .who{font-size:22px;font-weight:800}
+.game .ev{font-size:13px;color:var(--mute);font-style:italic}
+.game .acts{display:flex;gap:8px;flex-wrap:wrap}
+.game form{display:grid;grid-template-columns:1fr;gap:6px}
+.game form input,.game form select,.pc2 form input,.pc2 form select{min-height:38px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--panel);font-size:14px}
+.score{font-weight:700;color:var(--mus)}
+
+/* console additions */
+.msg .qd{display:block;margin-top:8px;font:inherit;font-size:12px;border:1px solid var(--line);background:transparent;border-radius:8px;padding:3px 10px;white-space:normal}

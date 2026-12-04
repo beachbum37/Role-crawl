@@ -1,0 +1,16 @@
+# Permissions: what Relay may do for each trust group, per action.
+#   approve     Relay drafts it, and it goes out only after you approve (or edit, then approve).
+#   draft_only  Relay may draft it, but it can never be sent through Relay; you copy it out yourself.
+#   never       Relay may not draft it at all.
+# Nothing is ever sent without your approval. Phase 1 has no email connector, so an
+# approved action is handed back to you (copy, or open in your mail app) and logged.
+actions: [send, share, schedule]
+default_group: unknown
+groups:
+  executive:  { label: Executive,        send: approve,    share: approve,    schedule: approve }
+  team:       { label: My team,          send: approve,    share: approve,    schedule: approve }
+  peer:       { label: Peer / partner,   send: approve,    share: approve,    schedule: approve }
+  vendor:     { label: Vendor,           send: approve,    share: draft_only, schedule: approve }
+  regulator:  { label: Regulator,        send: draft_only, share: draft_only, schedule: draft_only }
+  reinsurer:  { label: Reinsurer,        send: draft_only, share: draft_only, schedule: draft_only }
+  unknown:    { label: Not set yet,      send: draft_only, share: draft_only, schedule: draft_only }
