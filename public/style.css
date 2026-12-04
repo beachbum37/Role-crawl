@@ -216,6 +216,6 @@ button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}
 .orow input.t:focus{color:var(--ink);border-bottom:1px solid var(--line)}
 .orow[draggable]{cursor:grab}.orow[draggable]:hover,.orow:focus{background:var(--panel)}
 .orow.drag{opacity:.4}
-.orow .grip{color:var(--mute);font-size:11px;letter-spacing:-2px}
+.orow .grip{color:var(--mute);font-size:13px}
 .olegend{color:var(--mute);font-size:13px;margin:0 0 10px}
 .pc2 .sg{border:1px dashed var(--mus);color:var(--mus);background:transparent;border-radius:8px;padding:2px 8px;font-size:12px;align-self:flex-start}

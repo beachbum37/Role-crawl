@@ -360,7 +360,7 @@ function renderOrg(gameDone) {
     const name = p.isMe ? `${esc(p.name)} (me)` : esc(p.name);
     if (!editing) return `<li class="orow${p.isMe ? ' me' : ''}"><b>${name}</b>${p.role ? `<span class="t">${esc(p.role)}</span>` : ''}</li>`;
     return `<li class="orow${p.isMe ? ' me' : ''}" draggable="true" tabindex="0" data-id="${id}" aria-label="${esc(p.name)}. Alt+Up or Down to reorder, Alt+Left or Right to change list.">`
-      + `<span class="grip" aria-hidden="true">⋮⋮</span><b>${name}</b><input class="t" data-od="role" data-id="${id}" value="${esc(p.role ?? '')}" placeholder="Title (optional)" aria-label="Title for ${esc(p.name)}"></li>`;
+      + `<span class="grip" aria-hidden="true">☰</span><b>${name}</b><input class="t" data-od="role" data-id="${id}" value="${esc(p.role ?? '')}" placeholder="Title (optional)" aria-label="Title for ${esc(p.name)}"></li>`;
   };
   $('orgtree').innerHTML = '<div class="depts">' + lists.map((l, li) => {
     const title = l.outside ? `Outside ${esc(company)}` : l.department ? esc(l.department) : 'No department yet';
