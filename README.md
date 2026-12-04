@@ -41,10 +41,17 @@ Built on the four core objects: **People, Commitments, Routines, Permissions**. 
 - **Weekly priorities.** Each new week, Relay asks you to confirm up to five priorities, pre-filled with last week's. Commitments under a priority's project rank first.
 - **#1 Approval check and action log.** Every outward action (send, share, schedule) is held in **Approvals** until you approve, edit or reject it. Each person's trust group decides what is allowed (`config/permissions.yaml`): regulators and reinsurers are draft-only, and anyone without a group is draft-only too. Phase 1 has no email connector, so an approved action is handed back to you (Copy, or Open in mail app, then I sent it). The **Action log** records who, what, when, and which permission applied.
 - **#2 People cards.** **Guess from sessions** reads your sessions and guesses each person's role, relationship, trust group and style. The setup game asks you to tap **Nailed it / Close / Not quite** for each card and shows how well Relay knew you. Commitments that name a person link to their card, and the trust group feeds #1. Phase 2 fills in the rest from Outlook.
-- **Org chart.** Shown right after the card game for you to confirm. Relay guesses reporting lines along with the cards. You fix any line with a "Reports to" picker (loops are refused), put regulators, reinsurers and vendors under *Outside Aspire*, and click Confirm. People above you get a suggested trust group of Executive, and people below you My team. Changing a line asks for confirmation again. Reporting lines feed the console's memory and the `relay_people` tool.
+- **Org chart.** Shown right after the card game for you to confirm. People are split into lists, one per department plus *Outside Aspire*. Each list is ordered by seniority: reporting lines first, then titles. Titles are optional; `config/org.yaml` maps them to levels (Chief > VP > Director > Manager > Analyst). ▲▼ moves someone by hand. Each person gets a **direction** relative to you:
+  - **upward:** in your management chain, or a clearly more senior title elsewhere.
+  - **downward:** reports up to you.
+  - **peer:** anyone else inside the company.
+  - **unknown:** nothing to go on; treated as upward.
+  - **outside:** outside the company.
+
+  Permissions take the stricter of the trust group's rule and the direction rule, so messages upward always need your OK. Direction also sets how the console writes to someone (e.g. upward: lead with the answer, one screen, no hedging). Loops in reporting lines are refused, and any change asks for confirmation again.
 - **#3 Routines engine.** Cadences: monthly business day, quarter close, and weekly. "Before a meeting" needs the calendar (Phase 2). Each routine has its own lead window (BI ultimate: 4). Type a routine in plain words ("every quarter close, rerun the forecast"), check the preview, then add it. **Automate** on an idea turns it into the routine or commitment the idea describes. Routines marked `runs_as` show in **Projects at review**, and `manual_only` ones show as never automated.
-- **Chat sessions.** Read from `~/.claude/projects`, **actuarial sessions only**, each filed under a project by keyword. claude.ai threads come from `config/sessions-manual.yaml`. **Continue this thread** resumes a Claude Code session in the console.
-- **Ask Relay (console).** Runs `claude -p` with a memory digest (`data/memory.md`): standing rules, today's ranking, priorities, people, waiting drafts, journal, and a summary of every actuarial session with the path to its full transcript. Claude can read files (`Read, Glob, Grep`) and use Relay's tools to queue drafts and add commitments. **It cannot send.** **See what it remembers** shows the digest.
+- **Chat sessions.** Read from `~/.claude/projects`, plus claude.ai threads from `config/sessions-manual.yaml`. Each card has a **Job-relevant** checkbox: Relay pre-checks actuarial sessions by keyword, and you can check or uncheck any of them. Unchecked sessions sit in a collapsed list. Only checked sessions feed Ask Relay's memory, journal drafts and the people guesser. Clicking a session opens it in **Ask Relay** (Claude Code sessions resume where they left off). **Copy resume command** gives you `claude --resume …` for a terminal, and claude.ai threads with a `url:` get **Open in Claude**.
+- **Ask Relay (console).** A slide-out panel, opened from the button at the bottom right or from any session. Runs `claude -p` with a memory digest (`data/memory.md`): standing rules, today's ranking, priorities, people, waiting drafts, journal, and a summary of every actuarial session with the path to its full transcript. Claude can read files (`Read, Glob, Grep`) and use Relay's tools to queue drafts and add commitments. **It cannot send.** **See what it remembers** shows the digest.
 - **Journal.** Your own entries, plus **Draft from sessions**. Drafted entries are marked **Auto-generated**.
 
 ### Relay MCP server
@@ -65,6 +72,7 @@ Edits to `config/*.yaml` apply on the next page load.
 
 | File | Controls |
 |---|---|
+| `org.yaml` | title → seniority levels, direction rules (upward always needs approval), how to write in each direction |
 | `permissions.yaml` | trust groups and what Relay may do for each: approve / draft_only / never |
 | `relay.yaml` | your name and company, port, CLI command and model, console folder and tools, session include/exclude, standing rules |
 | `projects.yaml` | projects, colours, keywords that file a session under each, and the actuarial gate keywords |

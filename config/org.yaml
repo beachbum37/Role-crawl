@@ -1,0 +1,36 @@
+# Org chart rules. Titles are optional; when given they set seniority, which orders
+# each department's list and tells Relay whether a message goes upward, sideways or down.
+
+# Seniority from job title: first match wins (case-insensitive regular expression).
+# Reporting lines win over titles when the two disagree.
+title_levels:
+  - { match: "\\b(chief|ceo|cfo|coo|cio|cto|cro|president)\\b", level: 90 }
+  - { match: "\\b(evp|svp)\\b|executive vice president|senior vice president", level: 80 }
+  - { match: "\\b(vp|avp)\\b|vice president", level: 70 }
+  - { match: "head of|senior director", level: 65 }
+  - { match: "director", level: 60 }
+  - { match: "senior manager|principal", level: 50 }
+  - { match: "manager|\\blead\\b|supervisor", level: 40 }
+  - { match: "senior|actuary|\\b(fcas|acas|fsa|asa)\\b", level: 30 }
+  - { match: "analyst|associate|specialist|coordinator|engineer|scientist|underwriter", level: 20 }
+  - { match: "intern|trainee", level: 10 }
+
+# Direction rules: the stricter of these and the trust group's rule applies.
+# Levels: approve | draft_only | never. Messages upward always need your OK.
+# upward = in your management chain, or a clearly more senior title elsewhere.
+# downward = reports up to you. peer = everyone else inside the company.
+# "unknown" = no title or reporting line to go on; treated as carefully as upward.
+direction:
+  upward:   { send: approve, share: approve, schedule: approve }
+  unknown:  { send: approve, share: approve, schedule: approve }
+  peer:     { send: approve, share: approve, schedule: approve }
+  downward: { send: approve, share: approve, schedule: approve }
+  external: { send: approve, share: draft_only, schedule: approve }
+
+# How to write in each direction. The console follows this when it drafts.
+voice:
+  upward: Lead with the answer and the ask. One screen at most. No hedging and no jargon; offer the detail on request.
+  peer: Direct and collaborative. Name the decision needed and by when.
+  downward: Give the ask, the context and the deadline. Credit the work.
+  external: Formal and precise. Cite the source. Commit the company to nothing without review.
+  unknown: Write as if upward.

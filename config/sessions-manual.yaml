@@ -1,5 +1,6 @@
 # Threads from claude.ai chats, which don't exist in ~/.claude. They show in the
 # sessions panel and feed the console's memory. Dates are when each last moved.
+# Optional: url: the chat's claude.ai link, for an "Open in Claude" button.
 sessions:
   - project: BI/PD limit severity
     title: BI and PD severity at 30/60 and higher limits

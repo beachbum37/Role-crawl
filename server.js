@@ -34,11 +34,14 @@ fs.writeFileSync(MCP_FILE, JSON.stringify({
 }, null, 2));
 
 // ---------- view models ----------
-function sessionsModel(c = cfg()) {
+/** Job-relevant (checked) sessions by default; all: true includes unchecked ones for the panel. */
+function sessionsModel(c = cfg(), all = false) {
   return listSessions(c, {
     internalIds: db.internalRuns(),
     consoleIds: new Set(db.threads().map((t) => t.session_id)),
     internalDir: INTERNAL_DIR,
+    flags: db.sessionFlags(),
+    all,
   });
 }
 
@@ -137,9 +140,10 @@ async function seedPeople() {
     `These are summaries of ${c.relay.owner ?? 'the user'}'s work sessions. ${c.relay.owner ?? 'The user'} is an actuary leading a pricing and analytics team at an insurer.`,
     `List the real people (not ${c.relay.owner ?? 'the user'}, not AI agents or software) named in them, up to 12, most important first.`,
     'For each, guess: role (job), relationship to the user (e.g. "executive sponsor of the severity work"), trust_group, communication style that would suit them, and the evidence (a short quote or paraphrase from the sessions).',
+    'Also guess department (e.g. "Pricing & Analytics", "Product", "Claims"; null if unknown or outside the company); put their job title in role.',
     `Also guess reports_to: the name of their manager if the sessions suggest one, "me" if they report to ${c.relay.owner ?? 'the user'}, "external" if they work outside the company (regulator, reinsurer, vendor), or null if unknown. If someone is ${c.relay.owner ?? 'the user'}'s own manager, set my_manager: true on them.`,
     `trust_group must be one of: ${gs.map((g) => `${g.id} (${g.label})`).join(', ')}. Use unknown when unsure. Regulators and reinsurers must be regulator or reinsurer.`,
-    'Reply with ONLY a JSON array: [{"name","role","relationship","trust_group","style","evidence","reports_to","my_manager"}].', '', JSON.stringify(brief),
+    'Reply with ONLY a JSON array: [{"name","role","department","relationship","trust_group","style","evidence","reports_to","my_manager"}].', '', JSON.stringify(brief),
   ].join('\n'), 'people-seed'));
   let added = 0;
   const fresh = [];
@@ -147,7 +151,8 @@ async function seedPeople() {
     if (!p?.name || known.has(String(p.name).toLowerCase())) continue;
     const tg = gs.some((g) => g.id === p.trust_group) ? p.trust_group : 'unknown';
     const guess = { role: p.role ?? null, relationship: p.relationship ?? null, trust_group: tg, style: p.style ?? null, reports_to: p.reports_to ?? null };
-    const id = db.addPerson({ name: p.name, ...guess, reports_to: null, external: p.reports_to === 'external', guess, evidence: p.evidence ?? null });
+    const ext = p.reports_to === 'external' || ['regulator', 'reinsurer', 'vendor'].includes(tg);
+    const id = db.addPerson({ name: p.name, ...guess, department: ext ? null : p.department ?? null, reports_to: null, external: ext, guess, evidence: p.evidence ?? null });
     if (id) { added++; fresh.push({ id, ...p }); }
   }
   // Second pass: reporting lines, once every guessed person has a row. Loops are skipped.
@@ -238,17 +243,25 @@ const readBody = (req) => new Promise((resolve, reject) => {
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
 const PUBLIC = path.join(ROOT, 'public');
 
-const sessionView = (s) => ({ id: s.id, source: s.source, project: s.project, title: s.title, line: s.line, lastMoved: s.lastMoved, resumable: s.resumable });
+const sessionView = (s) => ({ id: s.id, source: s.source, project: s.project, title: s.title, line: s.line, lastMoved: s.lastMoved, resumable: s.resumable, url: s.url, cwd: s.cwd ?? null, auto: s.auto, included: s.included });
 const ok = (res, extra = {}) => json(res, 200, { ok: true, ...extra });
 const wrapErr = (fn) => async (req, res, b) => { try { await fn(req, res, b); } catch (e) { if (!res.headersSent) json(res, 400, { error: e.message }); } };
 
 const routes = {
   'GET /api/today': (req, res) => json(res, 200, relay.today()),
-  'GET /api/sessions': (req, res) => json(res, 200, sessionsModel().map(sessionView)),
+  'GET /api/sessions': (req, res) => json(res, 200, sessionsModel(cfg(), true).map(sessionView)),
+  'POST /api/sessions/flag': (req, res, b) => {
+    const s = sessionsModel(cfg(), true).find((x) => x.id === String(b.id));
+    if (!s) throw new Error('No such session.');
+    db.setSessionFlag(s.id, !!b.included);
+    db.log({ actor: 'you', event: b.included ? 'session marked job-relevant' : 'session marked not relevant', subject: s.title });
+    ok(res);
+  },
   'GET /api/ideas': (req, res) => json(res, 200, ideasModel()),
   'GET /api/journal': (req, res) => json(res, 200, db.journal()),
   'GET /api/people': (req, res) => json(res, 200, { people: relay.peopleView(), groups: groups(cfg().permissions), org: relay.orgView() }),
   'POST /api/org/line': (req, res, b) => { relay.setReportsTo(Number(b.id), b.reports_to ?? null); ok(res); },
+  'POST /api/org/details': (req, res, b) => { relay.setOrgDetails(Number(b.id), b); ok(res); },
   'POST /api/org/confirm': (req, res) => { relay.confirmOrg(); ok(res); },
   'GET /api/approvals': (req, res) => json(res, 200, db.actions(['pending', 'draft_only', 'approved'])),
   'GET /api/log': (req, res) => json(res, 200, db.actionLog(200)),

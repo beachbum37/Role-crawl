@@ -49,7 +49,7 @@ test('approval check: queue, edit, approve, log; draft-only cannot be approved',
   assert.equal(r.queueAction({ to: 'New Person', body: 'Hi', actor: 'test' }).status, 'draft_only');
   const events = r.db.actionLog().map((l) => l.event);
   for (const e of ['drafted', 'edited', 'approved', 'person added']) assert.ok(events.includes(e), e);
-  assert.ok(r.db.actionLog().some((l) => l.permission === 'Regulator: send = draft_only'));
+  assert.ok(r.db.actionLog().some((l) => l.permission === 'Regulator · unknown: send = draft_only'));
 });
 
 test('Automate turns an idea into a routine or a commitment', () => {
@@ -133,4 +133,35 @@ test('older databases gain the org columns in place', async () => {
   const r = createRelay({ configDir: CONFIG, dataDir: dir });
   assert.equal(r.db.people()[0].name, 'Isaac');
   assert.equal(r.db.me().name, 'J');
+});
+
+test('org: titles set seniority, reporting lines win, direction drives permissions', async () => {
+  const { orgPicture, titleLevel } = await import('../lib/org.js');
+  const ocfg = loadConfig(CONFIG).org;
+  assert.equal(titleLevel('Chief Actuary', ocfg), 90);
+  assert.equal(titleLevel('VP, Product', ocfg), 70);
+  assert.equal(titleLevel('Pricing analyst', ocfg), 20);
+  assert.equal(titleLevel('', ocfg), null);
+  const me = { id: 1, role: 'Director, Pricing & Analytics', department: 'Pricing & Analytics' };
+  const ppl = [
+    { id: 2, role: 'Chief Actuary', department: 'Actuarial' },
+    { id: 3, role: 'Senior Director', reports_to: 1 },        // title says above me, line says below: line wins
+    { id: 4, role: 'Product manager', department: 'Product' }, // no line: titles decide
+    { id: 5, role: null },                                     // nothing to go on
+    { id: 6, role: 'Examiner', external: 1 },
+  ];
+  const o = orgPicture(me, ppl, ocfg);
+  assert.equal(o.get(2).direction, 'upward');
+  assert.equal(o.get(3).direction, 'downward');
+  assert.ok(o.get(3).seniority < o.get(1).seniority);
+  assert.equal(o.get(3).department, 'Pricing & Analytics'); // inherited from me
+  assert.equal(o.get(3).dept_inherited, true);
+  assert.equal(o.get(4).direction, 'peer'); // junior title, other department: a peer, not a report
+  assert.equal(o.get(5).direction, 'unknown');
+  assert.equal(o.get(6).direction, 'external');
+  // a stricter direction rule wins over a looser trust group
+  const p = loadConfig(CONFIG).permissions;
+  const strict = { direction: { upward: { send: 'draft_only' } } };
+  assert.equal(check(p, { trust_group: 'executive' }, 'send', 'upward', strict).level, 'draft_only');
+  assert.match(check(p, { trust_group: 'executive' }, 'send', 'upward', ocfg).rule, /Executive · upward: send = approve/);
 });

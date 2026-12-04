@@ -143,29 +143,58 @@ function renderReview() {
     : `<div class="pipe"><span class="chip" style="background:${col(r.project)};color:#fff;align-self:flex-start">${esc(r.project)}</span><span class="t">${esc(r.title)}</span><span class="muted">Runs as the ${esc(r.runs_as)}. Next step: route its output here for sign-off.</span></div>`).join('');
 }
 
-// ---------- sessions ----------
+// ---------- sessions (checked = job-relevant = in Ask Relay's memory) ----------
+let showUnchecked = false;
+const resumeCmd = (s) => `${s.cwd ? `cd "${s.cwd}" && ` : ''}claude --resume ${s.id}`;
+function sessionCard(s) {
+  const open = s.resumable ? 'Continue in Ask Relay' : 'Ask Relay about this';
+  return `<div class="s${s.included ? '' : ' off'}" style="border-color:${col(s.project)}">`
+    + `<div class="m shead"><label class="chk" title="Job-relevant: Ask Relay remembers it"><input type="checkbox" data-flag="${esc(s.id)}"${s.included ? ' checked' : ''}>Job-relevant</label>`
+    + `<b style="color:${s.project === 'Monthly cycle' ? '#eef4f1' : col(s.project)}">${esc(s.project)}</b><span>${s.source === 'claude.ai' ? 'claude.ai' : s.source === 'relay' ? 'Relay' : 'Claude Code'}</span><span style="margin-left:auto">${esc(shortDate(s.lastMoved))}</span></div>`
+    + `<button type="button" class="open" data-sid="${esc(s.id)}" title="${open}"><span class="t">${esc(s.title)}</span><span class="l">${esc(s.line)}</span></button>`
+    + `<div class="btns"><button type="button" class="go" data-sid="${esc(s.id)}">${open}</button>`
+    + (s.url ? `<a class="go" href="${esc(s.url)}" target="_blank" rel="noopener">Open in Claude ↗</a>` : '')
+    + (s.resumable ? `<button type="button" class="go" data-cmd="${esc(s.id)}" title="${esc(resumeCmd(s))}">Copy resume command</button>` : '')
+    + '</div></div>';
+}
 function renderSessions() {
   const names = ['All', ...T.projects.map((p) => p.name)];
   $('filt').innerHTML = names.map((n) => `<button type="button" data-f="${esc(n)}" aria-pressed="${filter === n}">${n === 'All' ? '' : `<span class="sw" style="background:${col(n)}"></span>`}${esc(n)}</button>`).join('');
-  const list = sessions.filter((s) => filter === 'All' || s.project === filter);
-  $('sessions').innerHTML = list.map((s) => `<div class="s" style="border-color:${col(s.project)}">`
-    + `<div class="m"><b style="color:${s.project === 'Monthly cycle' ? '#eef4f1' : col(s.project)}">${esc(s.project)}</b><span>${s.source === 'claude.ai' ? 'claude.ai' : s.source === 'relay' ? 'Relay' : ''}</span><span style="margin-left:auto">${esc(shortDate(s.lastMoved))}</span></div>`
-    + `<div class="t">${esc(s.title)}</div><div class="l">${esc(s.line)}</div>`
-    + `<button type="button" class="go" data-sid="${esc(s.id)}">${s.resumable ? 'Continue this thread' : 'Ask about this'}</button></div>`).join('')
-    || '<div class="l">No sessions for this project yet.</div>';
+  const inProj = (s) => filter === 'All' || s.project === filter;
+  const on = sessions.filter((s) => s.included && inProj(s));
+  const off = sessions.filter((s) => !s.included && inProj(s));
+  const total = sessions.filter((s) => s.included).length;
+  $('scount').textContent = `${total} job-relevant`;
+  $('fab').textContent = `Ask Relay · ${total} sessions`;
+  $('sessions').innerHTML = on.map(sessionCard).join('') || '<div class="l">No job-relevant sessions for this project yet.</div>';
+  $('showun').hidden = !off.length;
+  $('showun').textContent = showUnchecked ? `Hide ${off.length} unchecked sessions` : `Show ${off.length} unchecked sessions (not in memory)`;
+  $('unchecked').hidden = !showUnchecked || !off.length;
+  $('unchecked').innerHTML = showUnchecked ? off.map(sessionCard).join('') : '';
 }
 async function loadSessions() { sessions = await api('/api/sessions'); renderSessions(); }
 $('filt').addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (!b) return; filter = b.dataset.f; renderSessions(); });
-$('sessions').addEventListener('click', (ev) => {
+$('showun').addEventListener('click', () => { showUnchecked = !showUnchecked; renderSessions(); });
+async function onSessionClick(ev) {
+  const f = ev.target.closest('[data-flag]');
+  if (f) { await api('/api/sessions/flag', { id: f.dataset.flag, included: f.checked }); return loadSessions(); }
+  const c = ev.target.closest('[data-cmd]');
+  if (c) {
+    const s = sessions.find((x) => x.id === c.dataset.cmd);
+    await navigator.clipboard?.writeText(resumeCmd(s)).catch(() => {});
+    c.textContent = 'Copied: paste in a terminal';
+    return;
+  }
   const b = ev.target.closest('[data-sid]');
   if (!b) return;
   const s = sessions.find((x) => x.id === b.dataset.sid);
   if (!s) return;
   if (s.resumable) setThread(s.id, s.title);
   else { setThread(null); $('cp').value = `About the "${s.title}" thread: `; }
-  $('console').scrollIntoView({ behavior: 'smooth' });
-  $('cp').focus();
-});
+  openDrawer();
+}
+$('sessions').addEventListener('click', onSessionClick);
+$('unchecked').addEventListener('click', onSessionClick);
 
 // ---------- ideas ----------
 async function loadIdeas() {
@@ -283,7 +312,7 @@ async function loadPeople() {
       <span>${esc(g.role ?? 'Role?')}${g.relationship ? ' · ' + esc(g.relationship) : ''}</span>
       <span>Trust group: <b>${esc(g.group_label)}</b>${g.style ? ' · ' + esc(g.style) : ''}</span>
       ${g.evidence ? `<span class="ev">“${esc(g.evidence)}”</span>` : ''}
-      ${gameEdit ? `<form data-pid="${g.id}" data-verdict="${gameEdit}"><input name="role" value="${esc(g.role ?? '')}" placeholder="Role"><input name="relationship" value="${esc(g.relationship ?? '')}" placeholder="Relationship to you"><select name="trust_group">${gopts(g.trust_group)}</select><input name="style" value="${esc(g.style ?? '')}" placeholder="Communication style"><div class="acts"><button class="btn" type="submit">Save card</button></div></form>`
+      ${gameEdit ? `<form data-pid="${g.id}" data-verdict="${gameEdit}"><input name="role" value="${esc(g.role ?? '')}" placeholder="Title"><input name="department" value="${esc(g.department ?? '')}" placeholder="Department"><input name="relationship" value="${esc(g.relationship ?? '')}" placeholder="Relationship to you"><select name="trust_group">${gopts(g.trust_group)}</select><input name="style" value="${esc(g.style ?? '')}" placeholder="Communication style"><div class="acts"><button class="btn" type="submit">Save card</button></div></form>`
         : `<div class="acts"><button class="btn" data-v="nailed" data-pid="${g.id}">Nailed it</button><button class="btn ghost" data-v="close" data-pid="${g.id}">Close</button><button class="btn ghost" data-v="not" data-pid="${g.id}">Not quite</button></div>`}
     </div>` : score !== null && judged.length ? `<p class="muted" style="margin:0">Setup done: Relay knew your people <span class="score">${score}%</span>. Trust groups now set what it may draft for each.</p>` : '';
   $('people').innerHTML = people.filter((p) => p.verdict).map((p) => `<div class="pc2"><div class="nm">${p.trusted ? '★ ' : ''}${esc(p.name)}<span class="tag g">${esc(p.group_label)}</span></div>
@@ -291,12 +320,13 @@ async function loadPeople() {
     ${p.style ? `<span class="w">Style: ${esc(p.style)}</span>` : ''}
     ${p.open.length ? `<span>Open: ${p.open.map(esc).join(' · ')}</span>` : ''}
     ${p.drafts ? `<span class="w">${p.drafts} draft${p.drafts > 1 ? 's' : ''} in Approvals</span>` : ''}
-    <div class="lk"><select data-tg="${p.id}" aria-label="Trust group for ${esc(p.name)}">${gopts(p.trust_group)}</select><button type="button" data-trust="${p.id}" data-on="${p.trusted ? 0 : 1}">${p.trusted ? 'Unflag trusted' : 'Flag as trusted'}</button><button type="button" data-ask="${esc(p.name)}">Ask about ${esc(p.name.split(' ')[0])}</button><button type="button" data-pdel="${p.id}">Remove</button></div></div>`).join('')
+    <div class="lk"><select data-tg="${p.id}" aria-label="Trust group for ${esc(p.name)}">${gopts(p.trust_group)}</select><button type="button" data-trust="${p.id}" data-on="${p.trusted ? 0 : 1}">${p.trusted ? 'Unflag trusted' : 'Flag as trusted'}</button><button type="button" data-ask="${esc(p.name)}">Ask about ${esc(p.name)}</button><button type="button" data-pdel="${p.id}">Remove</button></div></div>`).join('')
     || (g ? '' : '<p class="muted" style="margin:0">No people yet. Let Relay guess them from your sessions, then confirm each card in about two minutes.</p>');
   renderOrg(!g);
 }
 
-// ---------- org chart: follows the card game, for confirmation ----------
+// ---------- org chart: department lists, ordered by seniority; follows the card game ----------
+const DIR = { upward: '↑ Upward', peer: '↔ Peer', downward: '↓ Downward', unknown: '? Unknown', external: 'Outside', me: 'You' };
 function renderOrg(gameDone) {
   const cards = people.filter((p) => p.verdict);
   const sec = $('org');
@@ -305,101 +335,84 @@ function renderOrg(gameDone) {
   const company = T?.company || 'the company';
   const editing = orgEdit || !org.confirmed;
   $('oh').textContent = org.confirmed ? 'Org chart' : 'Confirm your org chart';
-  $('osub').textContent = org.confirmed ? `Confirmed ${shortDate(org.confirmed)}` : 'Relay guessed these reporting lines. Fix any that are wrong, then confirm.';
+  $('osub').textContent = org.confirmed ? `Confirmed ${shortDate(org.confirmed)}` : 'Relay guessed departments, titles and reporting lines. Fix any that are wrong, then confirm.';
   $('oacts').innerHTML = editing ? '<button class="btn sm" type="button" id="oconfirm">Looks right, confirm</button>' : '<button class="btn ghost sm" type="button" id="oedit">Edit</button>';
   const me = { ...org.me, isMe: true };
   const nodes = [me, ...cards];
-  const kids = new Map();
-  for (const p of nodes) if (p.reports_to && !p.external) kids.set(p.reports_to, [...(kids.get(p.reports_to) ?? []), p]);
-  const ids = new Set(nodes.map((p) => p.id));
-  const placed = (p) => p.isMe || (p.reports_to && ids.has(p.reports_to)) || kids.has(p.id);
-  const roots = nodes.filter((p) => !p.external && placed(p) && !(p.reports_to && ids.has(p.reports_to)));
-  const opts = (p) => {
-    const others = nodes.filter((x) => x.id !== p.id);
-    return `<option value="">${p.isMe ? 'My manager: not set' : 'Reports to: not set'}</option>`
-      + (p.isMe ? '' : `<option value="external"${p.external ? ' selected' : ''}>Outside ${esc(company)}</option>`)
-      + others.map((x) => `<option value="${x.id}"${p.reports_to === x.id && !p.external ? ' selected' : ''}>${p.isMe ? 'I report to ' : 'Reports to '}${esc(x.isMe ? x.name + ' (me)' : x.name)}</option>`).join('');
+  const deptNames = [...new Set(nodes.filter((p) => !p.external && p.department).map((p) => p.department))];
+  const lists = new Map();
+  const put = (k, p) => lists.set(k, [...(lists.get(k) ?? []), p]);
+  for (const p of nodes) put(p.external ? '\u0002out' : p.department ?? '\u0001none', p);
+  const order = [...lists.keys()].sort((a, b) => (a === me.department ? -1 : b === me.department ? 1 : a.localeCompare(b)));
+  const bySen = (a, b) => (b.seniority ?? -1) - (a.seniority ?? -1) || a.name.localeCompare(b.name);
+  const opts = (p) => `<option value="">${p.isMe ? 'My manager: not set' : 'Reports to: not set'}</option>`
+    + (p.isMe ? '' : `<option value="external"${p.external ? ' selected' : ''}>Outside ${esc(company)}</option>`)
+    + nodes.filter((x) => x.id !== p.id).map((x) => `<option value="${x.id}"${p.reports_to === x.id && !p.external ? ' selected' : ''}>${p.isMe ? 'I report to ' : 'Reports to '}${esc(x.isMe ? x.name + ' (me)' : x.name)}</option>`).join('');
+  const row = (p, i, list) => {
+    const d = p.isMe ? 'me' : p.direction;
+    const sub = [p.role, p.reports_to_name && !p.external ? 'reports to ' + p.reports_to_name : null, p.dept_inherited ? `department from ${p.reports_to_name ?? 'manager'}` : null].filter(Boolean).map(esc).join(' · ');
+    return `<div class="orow${p.isMe ? ' me' : ''}"><span class="rk">${i + 1}</span>`
+      + `<span class="who"><b>${esc(p.isMe ? p.name + ' (me)' : p.name)}</b><span class="w">${sub || (editing ? 'Add a title to help place them' : 'No title')}</span></span>`
+      + `<span class="side"><span class="dir ${d}">${DIR[d]}</span>${p.isMe ? '' : `<span class="tag">${esc(p.group_label)}</span>`}</span>`
+      + (editing && p.suggested_group ? `<button type="button" class="sg" data-sg="${p.id}" data-g="${esc(p.suggested_group)}">Set trust group to ${esc(p.suggested_label)}?</button>` : '')
+      + (editing ? `<span class="ed"><input data-od="role" data-id="${p.id}" value="${esc(p.role ?? '')}" placeholder="Title (optional)" aria-label="Title for ${esc(p.name)}">`
+        + (p.external ? '<span></span>' : `<input data-od="department" data-id="${p.id}" value="${esc(p.dept_inherited ? '' : p.department ?? '')}" placeholder="${esc(p.dept_inherited ? p.department + ' (inherited)' : 'Department')}" list="deptlist" aria-label="Department for ${esc(p.name)}">`)
+        + `<select class="full" data-line="${p.id}" aria-label="Reporting line for ${esc(p.name)}">${opts(p)}</select>`
+        + (list.length > 1 ? `<span class="mv full"><button type="button" data-mv="up" data-id="${p.id}" data-i="${i}"${i === 0 ? ' disabled' : ''} title="Move up: more senior">▲ Higher</button><button type="button" data-mv="down" data-id="${p.id}" data-i="${i}"${i === list.length - 1 ? ' disabled' : ''} title="Move down: more junior">▼ Lower</button></span>` : '')
+        + '</span>' : '')
+      + '</div>';
   };
-  const node = (p) => `<span class="on${p.isMe ? ' me' : ''}"><span class="nm">${esc(p.isMe ? p.name + ' (me)' : p.name)}</span>`
-    + (p.isMe ? '' : `<span class="rl">${esc(p.role ?? '')}</span><span class="tag">${esc(p.group_label)}</span>`)
-    + (editing && p.suggested_group ? `<button type="button" class="sg" data-sg="${p.id}" data-g="${esc(p.suggested_group)}">Set trust group to ${esc(p.suggested_label)}?</button>` : '')
-    + (editing ? `<select data-line="${p.id}" aria-label="Reporting line for ${esc(p.name)}">${opts(p)}</select>` : '')
-    + '</span>';
-  const tree = (p, seen = new Set()) => {
-    if (seen.has(p.id)) return '';
-    seen.add(p.id);
-    const k = kids.get(p.id) ?? [];
-    return `<li>${node(p)}${k.length ? '<ul>' + k.map((c) => tree(c, seen)).join('') + '</ul>' : ''}</li>`;
-  };
-  const loose = nodes.filter((p) => !p.external && !placed(p));
-  const ext = nodes.filter((p) => p.external);
-  $('orgtree').innerHTML = `<ul class="otree">${roots.map((r) => tree(r)).join('')}</ul>`
-    + (loose.length ? `<div class="ogroup"><h3>Not placed yet</h3><div class="row">${loose.map(node).join('')}</div></div>` : '')
-    + (ext.length ? `<div class="ogroup"><h3>Outside ${esc(company)}</h3><div class="row">${ext.map(node).join('')}</div></div>` : '')
-    + '<div class="omsg" id="omsg" role="status"></div>';
+  const listsSorted = new Map(order.map((k) => [k, lists.get(k).slice().sort(bySen)]));
+  window.__orgLists = listsSorted;
+  $('orgtree').innerHTML = `<datalist id="deptlist">${deptNames.map((d) => `<option value="${esc(d)}">`).join('')}</datalist><div class="depts">`
+    + order.map((k) => {
+      const list = listsSorted.get(k);
+      const title = k === '\u0002out' ? `Outside ${esc(company)}` : k === '\u0001none' ? 'No department yet' : esc(k);
+      return `<div class="dept${k === '\u0002out' ? ' ext' : ''}" data-dept="${esc(k)}"><h3>${title}<span>${list.length}</span></h3>${list.map((p, i) => row(p, i, list)).join('')}</div>`;
+    }).join('') + '</div><div class="omsg" id="omsg" role="status"></div>';
 }
 $('org').addEventListener('change', async (ev) => {
   const s = ev.target.closest('[data-line]');
-  if (!s) return;
-  try { await api('/api/org/line', { id: Number(s.dataset.line), reports_to: s.value || null }); orgEdit = true; loadPeople(); }
-  catch (e) { await loadPeople(); $('omsg').textContent = e.message; }
+  const d = ev.target.closest('[data-od]');
+  try {
+    if (s) await api('/api/org/line', { id: Number(s.dataset.line), reports_to: s.value || null });
+    else if (d) await api('/api/org/details', { id: Number(d.dataset.id), [d.dataset.od]: d.value });
+    else return;
+    orgEdit = true; loadPeople();
+  } catch (e) { await loadPeople(); $('omsg').textContent = e.message; }
 });
 $('org').addEventListener('click', async (ev) => {
   if (ev.target.id === 'oedit') { orgEdit = true; return loadPeople(); }
   if (ev.target.id === 'oconfirm') { await api('/api/org/confirm', {}); orgEdit = false; return loadPeople(); }
   const sg = ev.target.closest('[data-sg]');
-  if (sg) { await api('/api/people', { id: Number(sg.dataset.sg), trust_group: sg.dataset.g }); orgEdit = true; loadPeople(); }
+  if (sg) { await api('/api/people', { id: Number(sg.dataset.sg), trust_group: sg.dataset.g }); orgEdit = true; return loadPeople(); }
+  const mv = ev.target.closest('[data-mv]');
+  if (mv) {
+    // Moving someone sets their seniority just past their neighbour's; reporting lines still win.
+    const list = window.__orgLists.get(mv.closest('.dept').dataset.dept);
+    const i = Number(mv.dataset.i), other = list[mv.dataset.mv === 'up' ? i - 1 : i + 1];
+    if (!other) return;
+    const base = other.seniority ?? 30;
+    await api('/api/org/details', { id: Number(mv.dataset.id), level: mv.dataset.mv === 'up' ? base + 1 : base - 1 });
+    orgEdit = true; loadPeople();
+  }
 });
-$('game').addEventListener('click', async (ev) => {
-  const b = ev.target.closest('[data-v]');
-  if (!b) return;
-  if (b.dataset.v === 'nailed') { await api('/api/people', { id: Number(b.dataset.pid), verdict: 'nailed' }); gameEdit = false; return loadPeople(); }
-  gameEdit = b.dataset.v; loadPeople();
-});
-$('game').addEventListener('submit', async (ev) => {
-  ev.preventDefault();
-  const f = new FormData(ev.target);
-  await api('/api/people', { id: Number(ev.target.dataset.pid), verdict: ev.target.dataset.verdict, role: f.get('role'), relationship: f.get('relationship'), trust_group: f.get('trust_group'), style: f.get('style') });
-  gameEdit = false; loadPeople();
-});
-$('people').addEventListener('change', async (ev) => {
-  const s = ev.target.closest('[data-tg]');
-  if (!s) return;
-  await api('/api/people', { id: Number(s.dataset.tg), trust_group: s.value });
-  loadPeople();
-});
-$('people').addEventListener('click', async (ev) => {
-  const t = ev.target.closest('[data-trust]');
-  if (t) { await api('/api/people', { id: Number(t.dataset.trust), trusted: t.dataset.on === '1' }); return loadPeople(); }
-  const d = ev.target.closest('[data-pdel]');
-  if (d && confirm('Remove this card?')) { await api('/api/people/delete', { id: Number(d.dataset.pdel) }); return loadPeople(); }
-  const a = ev.target.closest('[data-ask]');
-  if (a) { setThread(null); $('cp').value = `About ${a.dataset.ask}: `; $('console').scrollIntoView({ behavior: 'smooth' }); $('cp').focus(); }
-});
-$('addperson').addEventListener('submit', async (ev) => {
-  ev.preventDefault();
-  const name = $('pname').value.trim();
-  if (!name) return;
-  try { await api('/api/people', { name, trust_group: $('pgroup').value }); $('pname').value = ''; loadPeople(); } catch (e) { flash($('pmsg'), e.message); }
-});
-$('seedp').addEventListener('click', async () => {
-  const b = $('seedp');
-  b.disabled = true; flash($('pmsg'), 'Reading your sessions for the people in them…');
-  try {
-    const r = await api('/api/people/seed', {});
-    flash($('pmsg'), r.added ? `${r.added} new ${r.added === 1 ? 'card' : 'cards'} to confirm.` : 'No new people found.');
-    loadPeople();
-  } catch (e) { flash($('pmsg'), 'Could not read sessions: ' + e.message); }
-  b.disabled = false;
-});
+
+// ---------- Ask Relay drawer ----------
+function openDrawer() { $('console').hidden = false; $('fab').setAttribute('aria-expanded', 'true'); $('cp').focus(); }
+function closeDrawer() { $('console').hidden = true; $('fab').setAttribute('aria-expanded', 'false'); $('fab').focus(); }
+$('fab').addEventListener('click', () => ($('console').hidden ? openDrawer() : closeDrawer()));
+$('dclose').addEventListener('click', closeDrawer);
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !$('console').hidden) closeDrawer(); });
 
 // ---------- console ----------
 let threadId = null;
 let ctrl = null;
-function setThread(id, title) {
+function setThread(id, title, keepLog = false) {
   threadId = id;
-  $('thread').textContent = id ? `Continuing: ${title ?? id}` : 'New thread · knows all your actuarial sessions';
-  if (!id) $('clog').innerHTML = '';
+  const n = sessions.filter((x) => x.included).length;
+  $('thread').textContent = id ? `Continuing: ${title ?? id}` : `New thread · remembers your ${n} job-relevant sessions`;
+  if (!id && !keepLog) $('clog').innerHTML = '';
 }
 const addMsg = (cls, text) => { const d = document.createElement('div'); d.className = 'msg ' + cls; d.textContent = text; $('clog').append(d); $('clog').scrollTop = 1e9; return d; };
 
@@ -429,8 +442,11 @@ async function send() {
         else if (e.type === 'turn') cur = null;
         else if (e.type === 'text') { cur ??= addMsg('ai', ''); cur.textContent += e.text; $('clog').scrollTop = 1e9; }
         else if (e.type === 'tools') { e.tools.forEach((t) => { if (/queue_draft|add_commitment/.test(t.name) || /^Relay: (queue|add)/.test(t.name)) queued = true; addMsg('tool', `${t.name}${t.target ? ' · ' + t.target : ''}`); }); cur = null; }
-        else if (e.type === 'done' && !e.ok) addMsg('err', 'Stopped: ' + (e.error || 'unknown error'));
-        else if (e.type === 'error') addMsg('err', e.error);
+        else if (e.type === 'done' && !e.ok && e.error !== 'error_during_execution') addMsg('err', 'Stopped: ' + (e.error || 'unknown error'));
+        else if (e.type === 'error') {
+          if (/No conversation found/.test(e.error)) { addMsg('err', "Couldn't reopen that session: Claude Code no longer has it (moved or deleted). Starting a new thread; your question can still name it."); setThread(null, null, true); }
+          else addMsg('err', e.error);
+        }
       }
     }
   } catch (e) {

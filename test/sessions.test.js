@@ -38,3 +38,15 @@ test('exclude and include overrides', () => {
   assert.ok(!ids.includes('11111111-1111-1111-1111-111111111111'));
   assert.ok(ids.includes('33333333-3333-3333-3333-333333333333'));
 });
+
+test('your checkbox overrides the keyword filter, both ways', () => {
+  const flags = new Map([['33333333-3333-3333-3333-333333333333', true], ['11111111-1111-1111-1111-111111111111', false]]);
+  const ids = listSessions(cfg, { flags }).map((s) => s.id);
+  assert.ok(ids.includes('33333333-3333-3333-3333-333333333333'));
+  assert.ok(!ids.includes('11111111-1111-1111-1111-111111111111'));
+  const all = listSessions(cfg, { flags, all: true });
+  assert.equal(all.length, 4);
+  const web = all.find((s) => s.id.startsWith('3333'));
+  assert.equal(web.auto, false);
+  assert.equal(web.included, true);
+});

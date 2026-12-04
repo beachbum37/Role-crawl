@@ -90,9 +90,7 @@ button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}
 .jr textarea{width:100%;min-height:72px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg);font-size:16px;resize:vertical}
 
 /* console */
-.console{grid-column:1/-1}
-.console .acts{margin-left:auto;display:flex;gap:8px}
-.log{display:flex;flex-direction:column;gap:12px;max-height:60vh;overflow-y:auto}
+.log{display:flex;flex-direction:column;gap:12px;overflow-y:auto;flex:1;min-height:0}
 .log:empty{display:none}
 .msg{border-radius:12px;padding:12px 14px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px}
 .msg.you{background:var(--bg);border:1px solid var(--line);align-self:flex-end;max-width:80%}
@@ -174,3 +172,47 @@ button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}
 .ogroup h3{font-size:14px;font-weight:800;margin-bottom:4px}
 .ogroup .row{display:flex;flex-wrap:wrap;gap:8px}
 .omsg{color:#d4183d;font-size:13px}
+
+/* sessions: relevance */
+.s .shead{display:flex;gap:8px;align-items:center}
+.s .chk{display:inline-flex;gap:6px;align-items:center;font-size:12px;color:#a9bab2;cursor:pointer}
+.s .chk input{width:16px;height:16px;accent-color:#3fd49a;margin:0}
+.s.off{opacity:.6;border-left-color:#3a4440!important}
+.s .open{cursor:pointer;display:flex;flex-direction:column;gap:3px;background:none;border:0;color:inherit;text-align:left;padding:0;font:inherit}
+.s .open:hover .t{text-decoration:underline}
+.s .btns{display:flex;gap:6px;flex-wrap:wrap}
+.s .btns a{color:#d6dfdb;text-decoration:none}
+.more{background:transparent;border:1px dashed #3a4440;color:#d6dfdb;border-radius:10px;padding:8px;font-size:13px}
+
+/* ask relay drawer */
+.fab{position:fixed;right:24px;bottom:24px;z-index:20;background:var(--em);color:#04140d;border:0;border-radius:999px;padding:14px 22px;font-weight:800;font-size:16px;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(620px,100vw);z-index:30;background:var(--panel);border-left:1px solid var(--line);box-shadow:-8px 0 30px rgba(0,0,0,.18);padding:18px 20px;display:flex;flex-direction:column;gap:10px}
+.drawer[hidden]{display:none}
+.drawer .hd{display:flex;align-items:center}.drawer .hd .btn{margin-left:auto}
+.drawer .dacts{display:flex;gap:8px}
+.drawer .cform textarea{min-height:90px}
+
+/* org chart as department lists */
+.olegend{font-size:13px;color:var(--mute)}
+.dir{font-size:12px;font-weight:700;border-radius:6px;padding:1px 7px;white-space:nowrap}
+.dir.upward,.dir.unknown{background:light-dark(#fde8ee,#4a1f2b);color:var(--pk)}
+.dir.peer{background:light-dark(#eef1f0,#1c3a2e);color:var(--ink)}
+.dir.downward{background:light-dark(#e3f7ee,#0b3a26);color:var(--emd)}
+.dir.external{background:light-dark(#f3ecdc,#3a2e10);color:var(--mus)}
+.dir.me{background:var(--em);color:#04140d}
+.depts{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:14px;align-items:start}
+.dept{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.dept h3{font-size:15px;font-weight:800;display:flex;gap:8px}.dept h3 span{margin-left:auto;color:var(--mute);font-weight:500;font-size:13px}
+.dept.ext{border-style:dashed}
+.orow{display:grid;grid-template-columns:22px 1fr auto;gap:4px 8px;align-items:start;padding:6px 0;border-top:1px solid var(--line)}
+.orow:first-of-type{border-top:0}
+.orow .rk{font-weight:800;color:var(--mute);font-size:13px;padding-top:1px}
+.orow .who{display:flex;flex-direction:column;gap:1px;font-size:14px}
+.orow .who b{font-size:15px}.orow .who .w{color:var(--mute);font-size:12px}
+.orow.me .who b{color:var(--emd)}
+.orow .side{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.orow .ed{grid-column:2/-1;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.orow .ed input,.orow .ed select{min-height:32px;border:1px solid var(--line);border-radius:8px;padding:0 8px;background:var(--panel);font-size:13px;width:100%}
+.orow .ed .full{grid-column:1/-1}
+.orow .mv{display:flex;gap:2px}.orow .mv button{border:1px solid var(--line);background:transparent;border-radius:6px;font-size:11px;padding:1px 6px;color:var(--mute)}
+.orow .sg{border:1px dashed var(--mus);color:var(--mus);background:transparent;border-radius:8px;padding:2px 8px;font-size:12px;grid-column:2/-1;justify-self:start}

@@ -35,10 +35,12 @@
   </section>
 
   <section class="card sess" aria-labelledby="sh">
-    <div class="hd"><h2 id="sh">Chat sessions</h2><span class="sub">Colour = project</span></div>
+    <div class="hd"><h2 id="sh">Chat sessions</h2><span class="sub" id="scount">Colour = project</span></div>
     <div class="filt" id="filt" role="group" aria-label="Filter by project"></div>
     <div id="sessions" class="slist"></div>
-    <div class="sub">Actuarial sessions only, from your Claude Code history and claude.ai threads in config. Dates are when each thread last moved.</div>
+    <button type="button" class="more" id="showun" hidden></button>
+    <div id="unchecked" class="slist" hidden></div>
+    <div class="sub">Checked sessions are job-relevant: Ask Relay remembers them. Relay pre-checks actuarial ones; uncheck or check any. Click a session to continue it in Ask Relay.</div>
   </section>
 
   <div class="right">
@@ -106,27 +108,30 @@
 
   <section class="card org" id="org" aria-labelledby="oh" hidden>
     <div class="hd"><h2 id="oh">Org chart</h2><span class="muted" id="osub"></span><span class="acts" id="oacts"></span></div>
+    <div class="olegend"><span class="dir upward">↑ Upward</span> always needs your OK · <span class="dir peer">↔ Peer</span> <span class="dir downward">↓ Downward</span> <span class="dir unknown">? Unknown</span> treated as upward · <span class="dir external">Outside</span> · Lists are ordered by seniority: reporting lines first, then titles.</div>
     <div id="orgtree" class="orgwrap"></div>
   </section>
 
-  <section class="card console" id="console" aria-labelledby="ch">
-    <div class="hd">
-      <h2 id="ch">Ask Relay</h2>
-      <span class="muted" id="thread">New thread · knows all your actuarial sessions</span>
-      <span class="acts"><button class="btn ghost sm" type="button" id="newthread">New thread</button><a class="btn ghost sm" href="/api/memory" target="_blank" rel="noopener">See what it remembers</a></span>
-    </div>
-    <div id="clog" class="log" aria-live="polite"></div>
-    <form id="cf" class="cform">
-      <label for="cp" class="sr">Message</label>
-      <textarea id="cp" placeholder="e.g. Where did we land on PD liability limits? Draft the Isaac update."></textarea>
-      <div class="crow">
-        <span class="muted">Runs your local Claude Code CLI on your subscription. It can read files and queue drafts for your approval; it cannot send. Ctrl+Enter to send.</span>
-        <button class="btn ghost" type="button" id="stop" hidden>Stop</button>
-        <button class="btn" type="submit" id="send">Send</button>
-      </div>
-    </form>
-  </section>
 </main>
+<button class="fab" id="fab" type="button" aria-controls="console" aria-expanded="false">Ask Relay</button>
+<aside class="drawer" id="console" aria-labelledby="ch" hidden>
+  <div class="hd">
+    <h2 id="ch">Ask Relay</h2>
+    <button class="btn ghost sm" type="button" id="dclose" aria-label="Close Ask Relay">Close</button>
+  </div>
+  <div class="muted" id="thread">New thread</div>
+  <div class="dacts"><button class="btn ghost sm" type="button" id="newthread">New thread</button><a class="btn ghost sm" href="/api/memory" target="_blank" rel="noopener">See what it remembers</a></div>
+  <div id="clog" class="log" aria-live="polite"></div>
+  <form id="cf" class="cform">
+    <label for="cp" class="sr">Message</label>
+    <textarea id="cp" placeholder="e.g. Where did we land on PD liability limits? Draft the Isaac update."></textarea>
+    <div class="crow">
+      <span class="muted">Your local Claude Code, with your checked sessions as memory. It can read files and queue drafts for your OK; it cannot send. Ctrl+Enter sends.</span>
+      <button class="btn ghost" type="button" id="stop" hidden>Stop</button>
+      <button class="btn" type="submit" id="send">Send</button>
+    </div>
+  </form>
+</aside>
 <script src="/app.js" type="module"></script>
 </body>
 </html>
