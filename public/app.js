@@ -52,7 +52,9 @@ function renderTasks() {
       const status = done ? '' : x.st.k === 'mine' ? (x.st.pri !== undefined ? `<span class="st pr">${esc(x.st.l)}</span>` : '') : `<span class="st ${x.st.k}">${esc(x.st.l)}</span>`;
       return `<label class="task${done ? ' done' : ''}"><input type="checkbox" data-kind="${x.kind}" data-id="${esc(x.id)}" data-period="${esc(x.period ?? '')}"${done ? ' checked' : ''}>`
         + `<span class="rk" style="background:${done ? 'var(--gray)' : col(x.project)}">${x.rank ?? '✓'}</span>`
-        + `<span class="b">${esc(x.title)}<span class="w">${sub}</span>${status}</span>`
+        + `<span class="b">${esc(x.title)}<span class="w">${sub}</span>`
+        + (x.source === 'mail' && x.reason ? `<span class="why">✉ ${esc(x.reason)}${x.mail_count > 1 ? ` · ${x.mail_count - 1} more in thread` : ''}${done ? '' : ` <button type="button" class="np" data-np="${esc(x.id)}">Not a priority</button>`}</span>` : '')
+        + `${status}</span>`
         + (isC && !done ? `<span class="ord"><button type="button" data-move="-1" data-id="${esc(x.id)}" aria-label="Move up" title="Move up in your order"${openC[0] === x.id ? ' disabled' : ''}>▲</button><button type="button" data-move="1" data-id="${esc(x.id)}" aria-label="Move down" title="Move down in your order">▼</button></span>` : '')
         + (isC || x.custom ? `<button type="button" class="x" data-del="${esc(x.id)}" data-kind="${x.kind}" aria-label="Delete ${esc(x.title)}" title="Delete">×</button>` : '')
         + '</label>';
@@ -67,6 +69,8 @@ $('types').addEventListener('change', async (ev) => {
   loadToday();
 });
 $('types').addEventListener('click', async (ev) => {
+  const np = ev.target.closest('[data-np]');
+  if (np) { ev.preventDefault(); await api('/api/mail/not-priority', { id: np.dataset.np }); loadMail(); return loadToday(); }
   const mv = ev.target.closest('[data-move]');
   if (mv) { ev.preventDefault(); await api('/api/commitments/move', { id: mv.dataset.id, dir: Number(mv.dataset.move) }); return loadToday(); }
   const b = ev.target.closest('[data-del]');
@@ -328,6 +332,29 @@ async function loadPeople() {
   renderOrg(!g);
 }
 
+// ---------- mail -> tasks ----------
+async function loadMail() {
+  const m = await api('/api/mail');
+  const bar = $('mailbar');
+  bar.hidden = !m.enabled;
+  if (!m.enabled) return;
+  const when = m.checked ? new Date(m.checked).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : 'not yet';
+  bar.innerHTML = `<span>✉ Mail from people above you${m.clients.length ? ' and ' + m.clients.length + ' client' + (m.clients.length > 1 ? 's' : '') : ''} becomes a task. Checked ${esc(when)}.</span>`
+    + `<button type="button" class="btn ghost sm" id="mailcheck">Check mail</button>`
+    + (m.error ? `<span class="err">${esc(m.error)}</span>` : '')
+    + (m.muted.length ? `<details><summary>${m.muted.length} sender${m.muted.length > 1 ? 's' : ''} marked not a priority</summary>${m.muted.map((x) => `<span class="mute">${esc(x.label || x.key)} <button type="button" data-unmute="${esc(x.key)}">Undo</button></span>`).join('')}</details>` : '');
+}
+$('mailbar').addEventListener('click', async (ev) => {
+  if (ev.target.id === 'mailcheck') {
+    ev.target.disabled = true; ev.target.textContent = 'Checking…';
+    try { const r = await api('/api/mail/check', {}); ev.target.textContent = r.added ? `${r.added} new task${r.added > 1 ? 's' : ''}` : 'Nothing new'; }
+    catch (e) { /* shown in the bar */ }
+    await loadMail(); return loadToday();
+  }
+  const u = ev.target.closest('[data-unmute]');
+  if (u) { await api('/api/mail/unmute', { key: u.dataset.unmute }); loadMail(); }
+});
+
 // ---------- org chart: one list per department plus Outside; order is the reporting sequence ----------
 let extraDepts = []; // new, still-empty departments you added
 function orgLists() {
@@ -507,12 +534,12 @@ $('newthread').addEventListener('click', () => setThread(null));
 // ---------- boot + keep current without a manual refresh ----------
 async function refreshAll() {
   await loadToday();
-  await Promise.all([loadSessions(), loadIdeas(), loadJournal(), loadApprovals(), loadPeople()]);
+  await Promise.all([loadSessions(), loadIdeas(), loadJournal(), loadApprovals(), loadPeople(), loadMail()]);
 }
 refreshAll().catch((e) => { $('headline').textContent = 'Relay server not reachable.'; console.error(e); });
 let lastDay = new Date().toDateString();
 setInterval(() => {
   const d = new Date().toDateString();
-  if (d !== lastDay) { lastDay = d; refreshAll(); } else { loadToday(); loadApprovals(); }
+  if (d !== lastDay) { lastDay = d; refreshAll(); } else { loadToday(); loadApprovals(); loadMail(); }
 }, 5 * 60 * 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshAll(); });

@@ -219,3 +219,11 @@ button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}
 .orow .grip{color:var(--mute);font-size:13px}
 .olegend{color:var(--mute);font-size:13px;margin:0 0 10px}
 .pc2 .sg{border:1px dashed var(--mus);color:var(--mus);background:transparent;border-radius:8px;padding:2px 8px;font-size:12px;align-self:flex-start}
+
+/* mail -> tasks */
+.mailbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:13px;color:var(--mute);padding:8px 10px;border:1px dashed var(--line);border-radius:10px;margin-bottom:10px}
+.mailbar .err{color:var(--pk);flex-basis:100%}
+.mailbar details{flex-basis:100%}.mailbar summary{cursor:pointer}
+.mailbar .mute{display:inline-flex;gap:4px;margin:4px 10px 0 0}.mailbar .mute button{border:0;background:none;color:var(--emd);text-decoration:underline;cursor:pointer;font-size:12px}
+.task .why{display:block;font-size:12px;color:var(--mus);margin-top:2px}
+.task .np{border:1px solid var(--line);background:transparent;border-radius:6px;font-size:11px;padding:0 6px;margin-left:4px;color:var(--mute);cursor:pointer}

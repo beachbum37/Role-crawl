@@ -9,6 +9,7 @@ import { groups } from './lib/permissions.js';
 import { listSessions } from './lib/sessions.js';
 import { buildMemory, writeMemory } from './lib/memory.js';
 import { runClaude, consoleArgs, toClientEvent } from './lib/claude.js';
+import { readFolder, readOutlook } from './lib/mail.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG_DIR = process.env.RELAY_CONFIG_DIR ?? path.join(ROOT, 'config');
@@ -254,7 +255,45 @@ const sessionView = (s) => ({ id: s.id, source: s.source, project: s.project, ti
 const ok = (res, extra = {}) => json(res, 200, { ok: true, ...extra });
 const wrapErr = (fn) => async (req, res, b) => { try { await fn(req, res, b); } catch (e) { if (!res.headersSent) json(res, 400, { error: e.message }); } };
 
+// ---------- mail -> tasks (read-only) ----------
+let mailBusy = null;
+let mailError = null;
+async function checkMail() {
+  const mc = cfg().mail ?? {};
+  if (!mc.enabled) throw new Error('Mail is off. Set enabled: true in config/mail.yaml.');
+  if (mailBusy) return mailBusy;
+  mailBusy = (async () => {
+    try {
+      const days = Number(mc.lookback_days ?? 3);
+      let r;
+      if ((mc.source ?? 'outlook') === 'folder') r = { me: {}, messages: readFolder(path.resolve(expandHome(mc.folder ?? '~/RelayMail')), Date.now() - days * 864e5) };
+      else r = await readOutlook({ script: path.join(ROOT, 'scripts', 'outlook-mail.ps1'), folder: mc.mailbox_folder ?? 'Inbox', days });
+      const out = relay.checkMail([].concat(r.messages ?? []), r.me ?? {});
+      mailError = null;
+      if (out.added || out.updated) refreshMemory();
+      return out;
+    } catch (e) { mailError = e.message; throw e; } finally { mailBusy = null; }
+  })();
+  return mailBusy;
+}
+function mailStatus() {
+  const mc = cfg().mail ?? {};
+  return { enabled: !!mc.enabled, source: mc.source ?? 'outlook', checked: relay.db.meta('mail_checked') || null, error: mailError,
+    every: Number(mc.check_every_minutes ?? 10), clients: (mc.clients ?? []).map((c) => c.name), muted: relay.db.mailMutes() };
+}
+setInterval(() => {
+  const mc = cfg().mail ?? {};
+  const every = Number(mc.check_every_minutes ?? 10);
+  if (!mc.enabled || !every) return;
+  const last = Date.parse(relay.db.meta('mail_checked') || 0) || 0;
+  if (Date.now() - last >= every * 60_000) checkMail().catch(() => {});
+}, 60_000).unref();
+
 const routes = {
+  'GET /api/mail': (req, res) => json(res, 200, mailStatus()),
+  'POST /api/mail/check': async (req, res) => json(res, 200, { ...(await checkMail()), status: mailStatus() }),
+  'POST /api/mail/not-priority': (req, res, b) => { relay.notPriority(String(b.id)); ok(res); },
+  'POST /api/mail/unmute': (req, res, b) => { relay.db.unmuteMail(String(b.key)); ok(res); },
   'GET /api/today': (req, res) => json(res, 200, relay.today()),
   'GET /api/sessions': (req, res) => json(res, 200, sessionsModel(cfg(), true).map(sessionView)),
   'POST /api/sessions/flag': (req, res, b) => {

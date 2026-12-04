@@ -1,0 +1,19 @@
+From: "Pat Lee" <pat@acmere.com>
+To: J Smith <j.smith@aspire.example>
+Subject: =?utf-8?Q?Treaty_renewal_=E2=80=93_data_request?=
+Date: Thu, 03 Dec 2026 10:00:00 -0500
+Message-ID: <c1@acmere.com>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="b1"
+
+--b1
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+Hello J, could you share the loss triangles for the renewal by next Tuesday=
+?
+--b1
+Content-Type: text/html; charset=utf-8
+
+<p>Hello J, could you share the loss triangles?</p>
+--b1--

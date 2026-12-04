@@ -47,3 +47,4 @@ standing_rules:
   - When reading Excel workbooks without opening Excel, never trust saved cell values; they may predate the OLAP/Power Pivot recalc. Read the refreshed pivot data first.
   - Use concrete action verbs, not business jargon.
   - Draft only. Nothing is sent to anyone without J's approval.
+  - Mail is read-only. Relay never sends, moves, deletes or marks a message.

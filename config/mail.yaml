@@ -1,0 +1,34 @@
+# Mail -> tasks. Relay only READS mail: it never sends, moves, deletes or marks a message.
+# Off until you turn it on.
+enabled: false
+
+# Where mail comes from:
+#   outlook  classic Outlook for Windows, read through Outlook itself (no sign-in, no cloud app).
+#            The "new Outlook" app can't be read this way; use folder instead.
+#   folder   .eml files in `folder` (drag messages there from any mail app).
+source: outlook
+folder: ~/RelayMail
+mailbox_folder: Inbox      # outlook: which folder to read
+lookback_days: 3           # only look at mail this recent
+check_every_minutes: 10    # while Relay is open; 0 = only when you click Check mail
+
+# Who you are in mail. Outlook fills this in; list them for the folder source,
+# or to add other names people use for you.
+my_addresses: []           # e.g. [j.smith@aspire.com]
+my_names: []               # e.g. [J Smith]
+
+# Mail from these becomes a task. Match by company name, email domain, or a person's
+# address or name. Anyone you place above you in the org chart counts automatically.
+clients:
+  # - name: Acme Re
+  #   domains: [acmere.com]
+  #   people: [Pat Lee, pat.lee@acmebroker.com]
+
+# A senior sender also counts when Outlook gives a job title clearly above yours
+# (the same title levels as config/org.yaml).
+senior_by_title: true
+
+# Skip these even from a higher-up or client.
+skip:
+  senders: [noreply, no-reply, donotreply, do-not-reply, newsletter, notifications, mailer-daemon]
+  subjects: [all staff, all-staff, newsletter, out of office, automatic reply, accepted:, declined:, tentative:, canceled:]
