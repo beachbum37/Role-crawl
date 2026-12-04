@@ -157,3 +157,20 @@ button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}
 
 /* console additions */
 .msg .qd{display:block;margin-top:8px;font:inherit;font-size:12px;border:1px solid var(--line);background:transparent;border-radius:8px;padding:3px 10px;white-space:normal}
+
+/* org chart */
+.org{grid-column:1/-1}
+.org .acts{margin-left:auto;display:flex;gap:8px}
+.orgwrap{display:flex;flex-direction:column;gap:16px}
+.otree,.otree ul{list-style:none;margin:0;padding:0}
+.otree ul{margin-left:18px;padding-left:16px;border-left:2px solid var(--line)}
+.otree li{padding-top:8px;position:relative}
+.otree ul>li::before{content:"";position:absolute;left:-16px;top:26px;width:14px;border-top:2px solid var(--line)}
+.on{display:inline-flex;flex-wrap:wrap;gap:6px 10px;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:14px}
+.on.me{border:2px solid var(--em)}
+.on .nm{font-weight:700}.on .rl{color:var(--mute);font-size:13px}
+.on select{min-height:32px;border:1px solid var(--line);border-radius:8px;padding:0 6px;background:var(--panel);font-size:13px}
+.on .sg{border:1px dashed var(--mus);color:var(--mus);background:transparent;border-radius:8px;padding:2px 8px;font-size:12px}
+.ogroup h3{font-size:14px;font-weight:800;margin-bottom:4px}
+.ogroup .row{display:flex;flex-wrap:wrap;gap:8px}
+.omsg{color:#d4183d;font-size:13px}

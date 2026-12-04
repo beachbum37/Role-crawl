@@ -267,9 +267,11 @@ $('approvals').addEventListener('click', async (ev) => {
 // ---------- people + setup game ----------
 let people = [];
 let gameEdit = false;
+let org = null;
+let orgEdit = false;
 async function loadPeople() {
   const r = await api('/api/people');
-  people = r.people; groupsList = r.groups;
+  people = r.people; groupsList = r.groups; org = r.org;
   const gopts = (sel) => groupsList.map((g) => `<option value="${esc(g.id)}"${g.id === sel ? ' selected' : ''}>${esc(g.label)}</option>`).join('');
   if (!$('pgroup').options.length) $('pgroup').innerHTML = gopts('unknown');
   const todo = people.filter((p) => !p.verdict);
@@ -291,7 +293,63 @@ async function loadPeople() {
     ${p.drafts ? `<span class="w">${p.drafts} draft${p.drafts > 1 ? 's' : ''} in Approvals</span>` : ''}
     <div class="lk"><select data-tg="${p.id}" aria-label="Trust group for ${esc(p.name)}">${gopts(p.trust_group)}</select><button type="button" data-trust="${p.id}" data-on="${p.trusted ? 0 : 1}">${p.trusted ? 'Unflag trusted' : 'Flag as trusted'}</button><button type="button" data-ask="${esc(p.name)}">Ask about ${esc(p.name.split(' ')[0])}</button><button type="button" data-pdel="${p.id}">Remove</button></div></div>`).join('')
     || (g ? '' : '<p class="muted" style="margin:0">No people yet. Let Relay guess them from your sessions, then confirm each card in about two minutes.</p>');
+  renderOrg(!g);
 }
+
+// ---------- org chart: follows the card game, for confirmation ----------
+function renderOrg(gameDone) {
+  const cards = people.filter((p) => p.verdict);
+  const sec = $('org');
+  sec.hidden = !gameDone || !cards.length;
+  if (sec.hidden) return;
+  const company = T?.company || 'the company';
+  const editing = orgEdit || !org.confirmed;
+  $('oh').textContent = org.confirmed ? 'Org chart' : 'Confirm your org chart';
+  $('osub').textContent = org.confirmed ? `Confirmed ${shortDate(org.confirmed)}` : 'Relay guessed these reporting lines. Fix any that are wrong, then confirm.';
+  $('oacts').innerHTML = editing ? '<button class="btn sm" type="button" id="oconfirm">Looks right, confirm</button>' : '<button class="btn ghost sm" type="button" id="oedit">Edit</button>';
+  const me = { ...org.me, isMe: true };
+  const nodes = [me, ...cards];
+  const kids = new Map();
+  for (const p of nodes) if (p.reports_to && !p.external) kids.set(p.reports_to, [...(kids.get(p.reports_to) ?? []), p]);
+  const ids = new Set(nodes.map((p) => p.id));
+  const placed = (p) => p.isMe || (p.reports_to && ids.has(p.reports_to)) || kids.has(p.id);
+  const roots = nodes.filter((p) => !p.external && placed(p) && !(p.reports_to && ids.has(p.reports_to)));
+  const opts = (p) => {
+    const others = nodes.filter((x) => x.id !== p.id);
+    return `<option value="">${p.isMe ? 'My manager: not set' : 'Reports to: not set'}</option>`
+      + (p.isMe ? '' : `<option value="external"${p.external ? ' selected' : ''}>Outside ${esc(company)}</option>`)
+      + others.map((x) => `<option value="${x.id}"${p.reports_to === x.id && !p.external ? ' selected' : ''}>${p.isMe ? 'I report to ' : 'Reports to '}${esc(x.isMe ? x.name + ' (me)' : x.name)}</option>`).join('');
+  };
+  const node = (p) => `<span class="on${p.isMe ? ' me' : ''}"><span class="nm">${esc(p.isMe ? p.name + ' (me)' : p.name)}</span>`
+    + (p.isMe ? '' : `<span class="rl">${esc(p.role ?? '')}</span><span class="tag">${esc(p.group_label)}</span>`)
+    + (editing && p.suggested_group ? `<button type="button" class="sg" data-sg="${p.id}" data-g="${esc(p.suggested_group)}">Set trust group to ${esc(p.suggested_label)}?</button>` : '')
+    + (editing ? `<select data-line="${p.id}" aria-label="Reporting line for ${esc(p.name)}">${opts(p)}</select>` : '')
+    + '</span>';
+  const tree = (p, seen = new Set()) => {
+    if (seen.has(p.id)) return '';
+    seen.add(p.id);
+    const k = kids.get(p.id) ?? [];
+    return `<li>${node(p)}${k.length ? '<ul>' + k.map((c) => tree(c, seen)).join('') + '</ul>' : ''}</li>`;
+  };
+  const loose = nodes.filter((p) => !p.external && !placed(p));
+  const ext = nodes.filter((p) => p.external);
+  $('orgtree').innerHTML = `<ul class="otree">${roots.map((r) => tree(r)).join('')}</ul>`
+    + (loose.length ? `<div class="ogroup"><h3>Not placed yet</h3><div class="row">${loose.map(node).join('')}</div></div>` : '')
+    + (ext.length ? `<div class="ogroup"><h3>Outside ${esc(company)}</h3><div class="row">${ext.map(node).join('')}</div></div>` : '')
+    + '<div class="omsg" id="omsg" role="status"></div>';
+}
+$('org').addEventListener('change', async (ev) => {
+  const s = ev.target.closest('[data-line]');
+  if (!s) return;
+  try { await api('/api/org/line', { id: Number(s.dataset.line), reports_to: s.value || null }); orgEdit = true; loadPeople(); }
+  catch (e) { await loadPeople(); $('omsg').textContent = e.message; }
+});
+$('org').addEventListener('click', async (ev) => {
+  if (ev.target.id === 'oedit') { orgEdit = true; return loadPeople(); }
+  if (ev.target.id === 'oconfirm') { await api('/api/org/confirm', {}); orgEdit = false; return loadPeople(); }
+  const sg = ev.target.closest('[data-sg]');
+  if (sg) { await api('/api/people', { id: Number(sg.dataset.sg), trust_group: sg.dataset.g }); orgEdit = true; loadPeople(); }
+});
 $('game').addEventListener('click', async (ev) => {
   const b = ev.target.closest('[data-v]');
   if (!b) return;

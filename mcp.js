@@ -37,7 +37,7 @@ const TOOLS = [
       let list = relay.peopleView();
       if (name) list = list.filter((p) => p.name.toLowerCase().includes(String(name).toLowerCase()));
       if (!list.length) return name ? `No card for "${name}".` : 'No people cards yet.';
-      return list.map((p) => [`${p.name}${p.trusted ? ' (trusted)' : ''}: ${p.role ?? 'role not set'}; ${p.relationship ?? ''}`,
+      return list.map((p) => [`${p.name}${p.trusted ? ' (trusted)' : ''}: ${p.role ?? 'role not set'}; ${p.relationship ?? ''}${p.external ? '; outside the company' : p.reports_to_name ? '; reports to ' + p.reports_to_name : ''}`,
         `  trust group: ${p.group_label}${p.style ? '; style: ' + p.style : ''}${p.notes ? '; notes: ' + p.notes : ''}`,
         p.open.length ? `  open: ${p.open.join(' | ')}` : null].filter(Boolean).join('\n')).join('\n');
     },

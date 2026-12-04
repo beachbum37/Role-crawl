@@ -1,6 +1,7 @@
 # Relay settings. Edits take effect on the next page load; no restart needed
 # except for `port`.
 owner: J
+company: Aspire       # used in the org chart ("Outside Aspire")
 port: 4317
 
 claude:

@@ -94,3 +94,43 @@ test('MCP server lists tools and queues a draft into the same store', async () =
   assert.match(byId[4].result.content[0].text, /Drafts waiting for approval: 1/);
   assert.equal(out.length, 4); // no reply to the notification
 });
+
+test('org chart: you are the root, lines refuse loops, positions suggest trust groups', () => {
+  const r = mk();
+  const me = r.db.me();
+  assert.equal(me.name, 'J');
+  assert.ok(!r.db.people().some((p) => p.is_me)); // never a card
+  const isaac = r.db.addPerson({ name: 'Isaac', trust_group: 'unknown', verdict: 'nailed' });
+  const ana = r.db.addPerson({ name: 'Ana', trust_group: 'unknown', verdict: 'nailed' });
+  const doi = r.db.addPerson({ name: 'DOI', trust_group: 'regulator', verdict: 'nailed' });
+  r.setReportsTo(me.id, isaac);
+  r.setReportsTo(ana, me.id);
+  r.setReportsTo(doi, 'external');
+  assert.throws(() => r.setReportsTo(isaac, ana), /loop/);
+  assert.throws(() => r.setReportsTo(isaac, isaac), /themselves/);
+  const v = Object.fromEntries(r.peopleView().map((p) => [p.name, p]));
+  assert.equal(v.Isaac.suggested_group, 'executive');
+  assert.equal(v.Ana.suggested_group, 'team');
+  assert.equal(v.Ana.reports_to_name, 'J');
+  assert.equal(v.DOI.external, true);
+  assert.equal(v.DOI.suggested_group, null);
+  assert.equal(r.orgView().confirmed, null);
+  r.confirmOrg();
+  assert.ok(r.orgView().confirmed);
+  r.setReportsTo(ana, isaac); // any change asks for confirmation again
+  assert.equal(r.orgView().confirmed, null);
+});
+
+test('older databases gain the org columns in place', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const dir = fresh();
+  const old = new DatabaseSync(path.join(dir, 'relay.db'));
+  old.exec(`CREATE TABLE people (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    role TEXT, relationship TEXT, trust_group TEXT NOT NULL DEFAULT 'unknown', style TEXT, notes TEXT,
+    trusted INTEGER NOT NULL DEFAULT 0, verdict TEXT, guess TEXT, evidence TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+    INSERT INTO people (name, created_at, updated_at) VALUES ('Isaac', 'x', 'x');`);
+  old.close();
+  const r = createRelay({ configDir: CONFIG, dataDir: dir });
+  assert.equal(r.db.people()[0].name, 'Isaac');
+  assert.equal(r.db.me().name, 'J');
+});
