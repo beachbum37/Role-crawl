@@ -193,26 +193,29 @@ button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}
 .drawer .cform textarea{min-height:90px}
 
 /* org chart as department lists */
-.olegend{font-size:13px;color:var(--mute)}
 .dir{font-size:12px;font-weight:700;border-radius:6px;padding:1px 7px;white-space:nowrap}
 .dir.upward,.dir.unknown{background:light-dark(#fde8ee,#4a1f2b);color:var(--pk)}
 .dir.peer{background:light-dark(#eef1f0,#1c3a2e);color:var(--ink)}
 .dir.downward{background:light-dark(#e3f7ee,#0b3a26);color:var(--emd)}
 .dir.external{background:light-dark(#f3ecdc,#3a2e10);color:var(--mus)}
 .dir.me{background:var(--em);color:#04140d}
-.depts{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:14px;align-items:start}
-.dept{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
-.dept h3{font-size:15px;font-weight:800;display:flex;gap:8px}.dept h3 span{margin-left:auto;color:var(--mute);font-weight:500;font-size:13px}
-.dept.ext{border-style:dashed}
-.orow{display:grid;grid-template-columns:22px 1fr auto;gap:4px 8px;align-items:start;padding:6px 0;border-top:1px solid var(--line)}
-.orow:first-of-type{border-top:0}
-.orow .rk{font-weight:800;color:var(--mute);font-size:13px;padding-top:1px}
-.orow .who{display:flex;flex-direction:column;gap:1px;font-size:14px}
-.orow .who b{font-size:15px}.orow .who .w{color:var(--mute);font-size:12px}
-.orow.me .who b{color:var(--emd)}
-.orow .side{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
-.orow .ed{grid-column:2/-1;display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.orow .ed input,.orow .ed select{min-height:32px;border:1px solid var(--line);border-radius:8px;padding:0 8px;background:var(--panel);font-size:13px;width:100%}
-.orow .ed .full{grid-column:1/-1}
-.orow .mv{display:flex;gap:2px}.orow .mv button{border:1px solid var(--line);background:transparent;border-radius:6px;font-size:11px;padding:1px 6px;color:var(--mute)}
-.orow .sg{border:1px dashed var(--mus);color:var(--mus);background:transparent;border-radius:8px;padding:2px 8px;font-size:12px;grid-column:2/-1;justify-self:start}
+.depts{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;align-items:start}
+.dept{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;min-height:60px}
+.dept h3{font-size:14px;font-weight:800;margin:0 0 2px}
+.dept .dname{font-size:14px;font-weight:800;border:0;border-bottom:1px dashed var(--line);background:transparent;padding:2px 0;color:var(--ink)}
+.dept.ext{border-style:dashed}.dept.over{outline:2px solid var(--em)}
+.dept.add{flex-direction:row;align-items:center;border-style:dashed;background:transparent}
+.dept.add input{flex:1;border:0;background:transparent;font-size:14px;min-height:32px}
+.dept ol{list-style:none;margin:0;padding:0;counter-reset:o}
+.dept .drop{color:var(--mute);font-size:13px;margin:4px 0}
+.orow{display:flex;align-items:baseline;gap:8px;padding:4px 2px;font-size:14px;border-radius:6px}
+.orow b{font-weight:600;white-space:nowrap}
+.orow.me b{color:var(--emd)}
+.orow .t{color:var(--mute);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.orow input.t{flex:1;border:0;background:transparent;padding:0;font:inherit;font-size:12px}
+.orow input.t:focus{color:var(--ink);border-bottom:1px solid var(--line)}
+.orow[draggable]{cursor:grab}.orow[draggable]:hover,.orow:focus{background:var(--panel)}
+.orow.drag{opacity:.4}
+.orow .grip{color:var(--mute);font-size:11px;letter-spacing:-2px}
+.olegend{color:var(--mute);font-size:13px;margin:0 0 10px}
+.pc2 .sg{border:1px dashed var(--mus);color:var(--mus);background:transparent;border-radius:8px;padding:2px 8px;font-size:12px;align-self:flex-start}

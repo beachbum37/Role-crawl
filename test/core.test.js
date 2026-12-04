@@ -95,30 +95,40 @@ test('MCP server lists tools and queues a draft into the same store', async () =
   assert.equal(out.length, 4); // no reply to the notification
 });
 
-test('org chart: you are the root, lines refuse loops, positions suggest trust groups', () => {
+test('org chart: list order is the reporting sequence; arranging asks for confirmation again', () => {
   const r = mk();
   const me = r.db.me();
   assert.equal(me.name, 'J');
   assert.ok(!r.db.people().some((p) => p.is_me)); // never a card
+  r.setOrgDetails(me.id, { role: 'Director, Pricing' });
   const isaac = r.db.addPerson({ name: 'Isaac', trust_group: 'unknown', verdict: 'nailed' });
   const ana = r.db.addPerson({ name: 'Ana', trust_group: 'unknown', verdict: 'nailed' });
+  const bo = r.db.addPerson({ name: 'Bo', role: 'Product analyst', trust_group: 'unknown', verdict: 'nailed' });
   const doi = r.db.addPerson({ name: 'DOI', trust_group: 'regulator', verdict: 'nailed' });
-  r.setReportsTo(me.id, isaac);
-  r.setReportsTo(ana, me.id);
-  r.setReportsTo(doi, 'external');
-  assert.throws(() => r.setReportsTo(isaac, ana), /loop/);
-  assert.throws(() => r.setReportsTo(isaac, isaac), /themselves/);
+  r.arrangeOrg([
+    { department: 'Pricing', ids: [isaac, me.id, ana] },
+    { department: 'Product', ids: [bo] },
+    { outside: true, ids: [doi] },
+  ]);
   const v = Object.fromEntries(r.peopleView().map((p) => [p.name, p]));
+  assert.equal(v.Isaac.direction, 'upward');
+  assert.equal(v.Ana.direction, 'downward');
+  assert.equal(v.Bo.direction, 'peer'); // another department, junior title
+  assert.equal(v.DOI.direction, 'external');
   assert.equal(v.Isaac.suggested_group, 'executive');
   assert.equal(v.Ana.suggested_group, 'team');
-  assert.equal(v.Ana.reports_to_name, 'J');
-  assert.equal(v.DOI.external, true);
   assert.equal(v.DOI.suggested_group, null);
-  assert.equal(r.orgView().confirmed, null);
+  const o = r.orgView();
+  assert.deepEqual(o.lists.map((l) => l.department ?? (l.outside ? 'Outside' : '-')), ['Pricing', 'Product', 'Outside']);
+  assert.deepEqual(o.lists[0].people, [isaac, me.id, ana]);
+  assert.equal(o.confirmed, null);
   r.confirmOrg();
   assert.ok(r.orgView().confirmed);
-  r.setReportsTo(ana, isaac); // any change asks for confirmation again
+  r.arrangeOrg([{ department: 'Pricing', ids: [me.id, isaac, ana] }]); // reorder: Isaac now below you
   assert.equal(r.orgView().confirmed, null);
+  assert.equal(r.peopleView().find((p) => p.name === 'Isaac').direction, 'downward');
+  assert.throws(() => r.arrangeOrg([{ department: 'X', ids: [ana, ana] }]), /twice/);
+  assert.throws(() => r.arrangeOrg([{ outside: true, ids: [me.id] }]), /inside/);
 });
 
 test('older databases gain the org columns in place', async () => {
@@ -135,7 +145,7 @@ test('older databases gain the org columns in place', async () => {
   assert.equal(r.db.me().name, 'J');
 });
 
-test('org: titles set seniority, reporting lines win, direction drives permissions', async () => {
+test('org: unplaced people are slotted by title; direction drives permissions', async () => {
   const { orgPicture, titleLevel } = await import('../lib/org.js');
   const ocfg = loadConfig(CONFIG).org;
   assert.equal(titleLevel('Chief Actuary', ocfg), 90);
@@ -150,18 +160,37 @@ test('org: titles set seniority, reporting lines win, direction drives permissio
     { id: 5, role: null },                                     // nothing to go on
     { id: 6, role: 'Examiner', external: 1 },
   ];
-  const o = orgPicture(me, ppl, ocfg);
-  assert.equal(o.get(2).direction, 'upward');
-  assert.equal(o.get(3).direction, 'downward');
-  assert.ok(o.get(3).seniority < o.get(1).seniority);
+  const { info: o, lists } = orgPicture(me, ppl, ocfg);
+  assert.equal(o.get(2).direction, 'upward'); // other department, much more senior title
+  assert.equal(o.get(3).direction, 'downward'); // guessed line puts them in my list, below me
   assert.equal(o.get(3).department, 'Pricing & Analytics'); // inherited from me
-  assert.equal(o.get(3).dept_inherited, true);
+  assert.deepEqual(lists[0].people, [1, 3]);
   assert.equal(o.get(4).direction, 'peer'); // junior title, other department: a peer, not a report
   assert.equal(o.get(5).direction, 'unknown');
   assert.equal(o.get(6).direction, 'external');
+  // placed people keep their position whatever their title
+  const placed = orgPicture({ ...me, rank: 0 }, [{ ...ppl[1], rank: 1 }], ocfg).info;
+  assert.equal(placed.get(3).direction, 'downward');
+  const flipped = orgPicture({ ...me, rank: 1 }, [{ ...ppl[1], rank: 0 }], ocfg).info;
+  assert.equal(flipped.get(3).direction, 'upward');
   // a stricter direction rule wins over a looser trust group
   const p = loadConfig(CONFIG).permissions;
   const strict = { direction: { upward: { send: 'draft_only' } } };
   assert.equal(check(p, { trust_group: 'executive' }, 'send', 'upward', strict).level, 'draft_only');
   assert.match(check(p, { trust_group: 'executive' }, 'send', 'upward', ocfg).rule, /Executive · upward: send = approve/);
+});
+
+test('console access presets: edits only inside the work folder, never the shell', async () => {
+  const { consoleTools, permPath } = await import('../lib/claude.js');
+  assert.equal(permPath('/home/j/analysis/'), '//home/j/analysis/**');
+  assert.equal(permPath('C:\\Users\\J\\analysis'), '//c/Users/J/analysis/**');
+  const ro = consoleTools({});
+  assert.deepEqual(ro.allowed, ['Read', 'Glob', 'Grep']);
+  assert.ok(ro.denied.includes('Write') && ro.denied.includes('Bash'));
+  const f = consoleTools({ access: 'files' }, '/home/j/analysis');
+  assert.ok(f.allowed.includes('Write(//home/j/analysis/**)') && f.allowed.includes('Edit(//home/j/analysis/**)'));
+  assert.ok(!f.denied.includes('Write') && f.denied.includes('WebFetch') && f.denied.includes('Bash'));
+  const w = consoleTools({ access: 'files_and_web', disallowed_tools: [] }, '/home/j/analysis');
+  assert.ok(w.allowed.includes('WebFetch') && w.denied.includes('Bash'));
+  assert.throws(() => consoleTools({ access: 'files' }), /work_folder/);
 });

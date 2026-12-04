@@ -41,17 +41,10 @@ Built on the four core objects: **People, Commitments, Routines, Permissions**. 
 - **Weekly priorities.** Each new week, Relay asks you to confirm up to five priorities, pre-filled with last week's. Commitments under a priority's project rank first.
 - **#1 Approval check and action log.** Every outward action (send, share, schedule) is held in **Approvals** until you approve, edit or reject it. Each person's trust group decides what is allowed (`config/permissions.yaml`): regulators and reinsurers are draft-only, and anyone without a group is draft-only too. Phase 1 has no email connector, so an approved action is handed back to you (Copy, or Open in mail app, then I sent it). The **Action log** records who, what, when, and which permission applied.
 - **#2 People cards.** **Guess from sessions** reads your sessions and guesses each person's role, relationship, trust group and style. The setup game asks you to tap **Nailed it / Close / Not quite** for each card and shows how well Relay knew you. Commitments that name a person link to their card, and the trust group feeds #1. Phase 2 fills in the rest from Outlook.
-- **Org chart.** Shown right after the card game for you to confirm. People are split into lists, one per department plus *Outside Aspire*. Each list is ordered by seniority: reporting lines first, then titles. Titles are optional; `config/org.yaml` maps them to levels (Chief > VP > Director > Manager > Analyst). ▲▼ moves someone by hand. Each person gets a **direction** relative to you:
-  - **upward:** in your management chain, or a clearly more senior title elsewhere.
-  - **downward:** reports up to you.
-  - **peer:** anyone else inside the company.
-  - **unknown:** nothing to go on; treated as upward.
-  - **outside:** outside the company.
-
-  Permissions take the stricter of the trust group's rule and the direction rule, so messages upward always need your OK. Direction also sets how the console writes to someone (e.g. upward: lead with the answer, one screen, no hedging). Loops in reporting lines are refused, and any change asks for confirmation again.
+- **Org chart.** Shown right after the card game for you to confirm. One list per department, plus *Outside Aspire*. Each line is just a name, with an optional title. **Order is the reporting sequence:** higher in a list reports higher. Drag people to reorder or move them between lists (keyboard: Alt+Up/Down to reorder, Alt+Left/Right to change list), rename a department in place, or add one. Relay places people you haven't arranged by their titles (`config/org.yaml`). Each person gets a **direction** relative to you: anyone above you in your own list is *upward* and anyone below is *downward*. In other departments, only a clearly more senior title is *upward*; everyone else is a *peer*. Outside lists are *external*, and people Relay can't place are *unknown*, treated as upward. Permissions take the stricter of the trust group's rule and the direction rule, so messages upward always need your OK. Direction also sets how the console writes to someone (upward: lead with the answer, one screen, no hedging) and suggests a trust group on the People card. Any change asks for confirmation again.
 - **#3 Routines engine.** Cadences: monthly business day, quarter close, and weekly. "Before a meeting" needs the calendar (Phase 2). Each routine has its own lead window (BI ultimate: 4). Type a routine in plain words ("every quarter close, rerun the forecast"), check the preview, then add it. **Automate** on an idea turns it into the routine or commitment the idea describes. Routines marked `runs_as` show in **Projects at review**, and `manual_only` ones show as never automated.
 - **Chat sessions.** Read from `~/.claude/projects`, plus claude.ai threads from `config/sessions-manual.yaml`. Each card has a **Job-relevant** checkbox: Relay pre-checks actuarial sessions by keyword, and you can check or uncheck any of them. Unchecked sessions sit in a collapsed list. Only checked sessions feed Ask Relay's memory, journal drafts and the people guesser. Clicking a session opens it in **Ask Relay** (Claude Code sessions resume where they left off). **Copy resume command** gives you `claude --resume …` for a terminal, and claude.ai threads with a `url:` get **Open in Claude**.
-- **Ask Relay (console).** A slide-out panel, opened from the button at the bottom right or from any session. Runs `claude -p` with a memory digest (`data/memory.md`): standing rules, today's ranking, priorities, people, waiting drafts, journal, and a summary of every actuarial session with the path to its full transcript. Claude can read files (`Read, Glob, Grep`) and use Relay's tools to queue drafts and add commitments. **It cannot send.** **See what it remembers** shows the digest.
+- **Ask Relay (console).** A slide-out panel, opened from the button at the bottom right or from any session. Runs `claude -p` with a memory digest (`data/memory.md`): standing rules, today's ranking, priorities, people, waiting drafts, journal, and a summary of every actuarial session with the path to its full transcript. What else it may do is set by `console.access` (below). It can always use Relay's tools to queue drafts and add commitments. **It cannot send.** **See what it remembers** shows the digest.
 - **Journal.** Your own entries, plus **Draft from sessions**. Drafted entries are marked **Auto-generated**.
 
 ### Relay MCP server
@@ -85,6 +78,16 @@ Edits to `config/*.yaml` apply on the next page load.
 **Which sessions count as actuarial.** A session is kept if its title or first prompts match a project keyword or an `actuarial_keywords` entry. A short ALL-CAPS keyword such as `BI` or `PD` matches case-sensitively, and multi-word keywords outweigh single words, so "BI ultimate" files under Monthly cycle, not BI/PD. If a session is wrongly in or out, use `sessions.include_ids`, `exclude_ids`, `include_paths` or `exclude_paths` in `relay.yaml`. Relay's own background runs (journal drafts) are always left out.
 
 **Console folder.** Set `console.cwd` in `relay.yaml` to your local analysis folder so Claude can read your files there. Keep it away from production systems.
+
+**What Ask Relay may do** (`console.access`):
+
+| Setting | Allows |
+|---|---|
+| `read_only` (default) | read files and your sessions |
+| `files` | also create and edit files, but only inside `console.work_folder` (the CLI blocks edits anywhere else) |
+| `files_and_web` | also read web pages and search the web |
+
+Shell commands stay off in every mode, and nothing is sent to anyone without Approvals. Relay refuses a `work_folder` that is your whole home folder or a drive root. Clicking through websites (logins, forms) would need a browser MCP server; that isn't included.
 
 ## Layout
 

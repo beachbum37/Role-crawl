@@ -298,6 +298,7 @@ let people = [];
 let gameEdit = false;
 let org = null;
 let orgEdit = false;
+const DIRNOTE = { upward: 'Senior to you: messages always need your OK', unknown: 'Place them in the org chart; until then messages need your OK', external: 'Outside the company' };
 async function loadPeople() {
   const r = await api('/api/people');
   people = r.people; groupsList = r.groups; org = r.org;
@@ -320,13 +321,28 @@ async function loadPeople() {
     ${p.style ? `<span class="w">Style: ${esc(p.style)}</span>` : ''}
     ${p.open.length ? `<span>Open: ${p.open.map(esc).join(' · ')}</span>` : ''}
     ${p.drafts ? `<span class="w">${p.drafts} draft${p.drafts > 1 ? 's' : ''} in Approvals</span>` : ''}
+    ${DIRNOTE[p.direction] ? `<span class="w">${DIRNOTE[p.direction]}</span>` : ''}
+    ${p.suggested_group ? `<button type="button" class="sg" data-sg="${p.id}" data-g="${esc(p.suggested_group)}">Set trust group to ${esc(p.suggested_label)}?</button>` : ''}
     <div class="lk"><select data-tg="${p.id}" aria-label="Trust group for ${esc(p.name)}">${gopts(p.trust_group)}</select><button type="button" data-trust="${p.id}" data-on="${p.trusted ? 0 : 1}">${p.trusted ? 'Unflag trusted' : 'Flag as trusted'}</button><button type="button" data-ask="${esc(p.name)}">Ask about ${esc(p.name)}</button><button type="button" data-pdel="${p.id}">Remove</button></div></div>`).join('')
     || (g ? '' : '<p class="muted" style="margin:0">No people yet. Let Relay guess them from your sessions, then confirm each card in about two minutes.</p>');
   renderOrg(!g);
 }
 
-// ---------- org chart: department lists, ordered by seniority; follows the card game ----------
-const DIR = { upward: '↑ Upward', peer: '↔ Peer', downward: '↓ Downward', unknown: '? Unknown', external: 'Outside', me: 'You' };
+// ---------- org chart: one list per department plus Outside; order is the reporting sequence ----------
+let extraDepts = []; // new, still-empty departments you added
+function orgLists() {
+  const shown = new Set([org.me.id, ...people.filter((p) => p.verdict).map((p) => p.id)]);
+  const lists = org.lists.map((l) => ({ department: l.department, outside: l.outside, ids: l.people.filter((id) => shown.has(id)) })).filter((l) => l.ids.length);
+  for (const d of extraDepts) if (!lists.some((l) => l.department === d)) lists.splice(lists.findIndex((l) => l.outside) >>> 0, 0, { department: d, outside: false, ids: [] });
+  if (!lists.some((l) => l.outside)) lists.push({ department: null, outside: true, ids: [] });
+  return lists;
+}
+async function saveOrg(lists, focusId) {
+  try { await api('/api/org/arrange', { lists }); } catch (e) { $('omsg').textContent = e.message; return; }
+  extraDepts = extraDepts.filter((d) => !lists.some((l) => l.department === d && l.ids.length));
+  orgEdit = true; await loadPeople();
+  if (focusId != null) document.querySelector(`.orow[data-id="${focusId}"]`)?.focus();
+}
 function renderOrg(gameDone) {
   const cards = people.filter((p) => p.verdict);
   const sec = $('org');
@@ -334,68 +350,94 @@ function renderOrg(gameDone) {
   if (sec.hidden) return;
   const company = T?.company || 'the company';
   const editing = orgEdit || !org.confirmed;
+  const byId = new Map([[org.me.id, { ...org.me, isMe: true }], ...cards.map((p) => [p.id, p])]);
   $('oh').textContent = org.confirmed ? 'Org chart' : 'Confirm your org chart';
-  $('osub').textContent = org.confirmed ? `Confirmed ${shortDate(org.confirmed)}` : 'Relay guessed departments, titles and reporting lines. Fix any that are wrong, then confirm.';
+  $('osub').textContent = org.confirmed ? `Confirmed ${shortDate(org.confirmed)}` : 'Relay guessed these lists. Drag people into the right department and order, then confirm.';
   $('oacts').innerHTML = editing ? '<button class="btn sm" type="button" id="oconfirm">Looks right, confirm</button>' : '<button class="btn ghost sm" type="button" id="oedit">Edit</button>';
-  const me = { ...org.me, isMe: true };
-  const nodes = [me, ...cards];
-  const deptNames = [...new Set(nodes.filter((p) => !p.external && p.department).map((p) => p.department))];
-  const lists = new Map();
-  const put = (k, p) => lists.set(k, [...(lists.get(k) ?? []), p]);
-  for (const p of nodes) put(p.external ? '\u0002out' : p.department ?? '\u0001none', p);
-  const order = [...lists.keys()].sort((a, b) => (a === me.department ? -1 : b === me.department ? 1 : a.localeCompare(b)));
-  const bySen = (a, b) => (b.seniority ?? -1) - (a.seniority ?? -1) || a.name.localeCompare(b.name);
-  const opts = (p) => `<option value="">${p.isMe ? 'My manager: not set' : 'Reports to: not set'}</option>`
-    + (p.isMe ? '' : `<option value="external"${p.external ? ' selected' : ''}>Outside ${esc(company)}</option>`)
-    + nodes.filter((x) => x.id !== p.id).map((x) => `<option value="${x.id}"${p.reports_to === x.id && !p.external ? ' selected' : ''}>${p.isMe ? 'I report to ' : 'Reports to '}${esc(x.isMe ? x.name + ' (me)' : x.name)}</option>`).join('');
-  const row = (p, i, list) => {
-    const d = p.isMe ? 'me' : p.direction;
-    const sub = [p.role, p.reports_to_name && !p.external ? 'reports to ' + p.reports_to_name : null, p.dept_inherited ? `department from ${p.reports_to_name ?? 'manager'}` : null].filter(Boolean).map(esc).join(' · ');
-    return `<div class="orow${p.isMe ? ' me' : ''}"><span class="rk">${i + 1}</span>`
-      + `<span class="who"><b>${esc(p.isMe ? p.name + ' (me)' : p.name)}</b><span class="w">${sub || (editing ? 'Add a title to help place them' : 'No title')}</span></span>`
-      + `<span class="side"><span class="dir ${d}">${DIR[d]}</span>${p.isMe ? '' : `<span class="tag">${esc(p.group_label)}</span>`}</span>`
-      + (editing && p.suggested_group ? `<button type="button" class="sg" data-sg="${p.id}" data-g="${esc(p.suggested_group)}">Set trust group to ${esc(p.suggested_label)}?</button>` : '')
-      + (editing ? `<span class="ed"><input data-od="role" data-id="${p.id}" value="${esc(p.role ?? '')}" placeholder="Title (optional)" aria-label="Title for ${esc(p.name)}">`
-        + (p.external ? '<span></span>' : `<input data-od="department" data-id="${p.id}" value="${esc(p.dept_inherited ? '' : p.department ?? '')}" placeholder="${esc(p.dept_inherited ? p.department + ' (inherited)' : 'Department')}" list="deptlist" aria-label="Department for ${esc(p.name)}">`)
-        + `<select class="full" data-line="${p.id}" aria-label="Reporting line for ${esc(p.name)}">${opts(p)}</select>`
-        + (list.length > 1 ? `<span class="mv full"><button type="button" data-mv="up" data-id="${p.id}" data-i="${i}"${i === 0 ? ' disabled' : ''} title="Move up: more senior">▲ Higher</button><button type="button" data-mv="down" data-id="${p.id}" data-i="${i}"${i === list.length - 1 ? ' disabled' : ''} title="Move down: more junior">▼ Lower</button></span>` : '')
-        + '</span>' : '')
-      + '</div>';
+  const lists = orgLists();
+  const row = (id) => {
+    const p = byId.get(id);
+    const name = p.isMe ? `${esc(p.name)} (me)` : esc(p.name);
+    if (!editing) return `<li class="orow${p.isMe ? ' me' : ''}"><b>${name}</b>${p.role ? `<span class="t">${esc(p.role)}</span>` : ''}</li>`;
+    return `<li class="orow${p.isMe ? ' me' : ''}" draggable="true" tabindex="0" data-id="${id}" aria-label="${esc(p.name)}. Alt+Up or Down to reorder, Alt+Left or Right to change list.">`
+      + `<span class="grip" aria-hidden="true">⋮⋮</span><b>${name}</b><input class="t" data-od="role" data-id="${id}" value="${esc(p.role ?? '')}" placeholder="Title (optional)" aria-label="Title for ${esc(p.name)}"></li>`;
   };
-  const listsSorted = new Map(order.map((k) => [k, lists.get(k).slice().sort(bySen)]));
-  window.__orgLists = listsSorted;
-  $('orgtree').innerHTML = `<datalist id="deptlist">${deptNames.map((d) => `<option value="${esc(d)}">`).join('')}</datalist><div class="depts">`
-    + order.map((k) => {
-      const list = listsSorted.get(k);
-      const title = k === '\u0002out' ? `Outside ${esc(company)}` : k === '\u0001none' ? 'No department yet' : esc(k);
-      return `<div class="dept${k === '\u0002out' ? ' ext' : ''}" data-dept="${esc(k)}"><h3>${title}<span>${list.length}</span></h3>${list.map((p, i) => row(p, i, list)).join('')}</div>`;
-    }).join('') + '</div><div class="omsg" id="omsg" role="status"></div>';
+  $('orgtree').innerHTML = '<div class="depts">' + lists.map((l, li) => {
+    const title = l.outside ? `Outside ${esc(company)}` : l.department ? esc(l.department) : 'No department yet';
+    const head = editing && !l.outside
+      ? `<input class="dname" data-li="${li}" value="${esc(l.department ?? '')}" placeholder="Name this department" aria-label="Department name">`
+      : `<h3>${title}</h3>`;
+    return `<section class="dept${l.outside ? ' ext' : ''}" data-li="${li}">${head}<ol>${l.ids.map(row).join('')}</ol>`
+      + (editing && !l.ids.length ? '<p class="drop">Drag people here</p>' : '') + '</section>';
+  }).join('')
+    + (editing ? '<form class="dept add" id="adddept"><input name="d" placeholder="Add a department" aria-label="New department name"><button class="btn ghost sm">Add</button></form>' : '')
+    + '</div><div class="omsg" id="omsg" role="status"></div>';
+  window.__orgState = lists;
 }
+const orgAt = (el) => { const li = Number(el.closest('.dept').dataset.li); return { lists: structuredClone(window.__orgState), li }; };
+function moveIn(lists, id, toLi, toIdx) {
+  for (const l of lists) { const i = l.ids.indexOf(id); if (i >= 0) { l.ids.splice(i, 1); if (l === lists[toLi] && toIdx > i) toIdx--; } }
+  lists[toLi].ids.splice(Math.max(0, Math.min(toIdx, lists[toLi].ids.length)), 0, id);
+  return lists;
+}
+let dragId = null;
+$('org').addEventListener('dragstart', (ev) => { const r = ev.target.closest('.orow[data-id]'); if (!r) return; dragId = Number(r.dataset.id); r.classList.add('drag'); ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', r.dataset.id); });
+$('org').addEventListener('dragend', () => { dragId = null; document.querySelectorAll('.orow.drag,.dept.over').forEach((x) => x.classList.remove('drag', 'over')); });
+$('org').addEventListener('dragover', (ev) => { const d = ev.target.closest('.dept[data-li]'); if (!d || dragId == null) return; ev.preventDefault(); document.querySelectorAll('.dept.over').forEach((x) => x !== d && x.classList.remove('over')); d.classList.add('over'); });
+$('org').addEventListener('drop', (ev) => {
+  const d = ev.target.closest('.dept[data-li]'); if (!d || dragId == null) return;
+  ev.preventDefault();
+  const { lists, li } = orgAt(d);
+  // Drop above the row under the pointer's upper half, else below it; empty space = end of list.
+  const rows = [...d.querySelectorAll('.orow[data-id]')];
+  let idx = rows.findIndex((r) => ev.clientY < r.getBoundingClientRect().top + r.offsetHeight / 2);
+  if (idx < 0) idx = rows.length;
+  const id = dragId; dragId = null;
+  if (id === org.me.id && lists[li].outside) { $('omsg').textContent = 'You stay inside the company.'; return; }
+  saveOrg(moveIn(lists, id, li, idx), id);
+});
+$('org').addEventListener('keydown', (ev) => {
+  const r = ev.target.closest('.orow[data-id]');
+  if (!r || !ev.altKey || !/^Arrow(Up|Down|Left|Right)$/.test(ev.key)) return;
+  ev.preventDefault();
+  const id = Number(r.dataset.id), { lists, li } = orgAt(r);
+  const i = lists[li].ids.indexOf(id);
+  if (ev.key === 'ArrowUp' && i > 0) saveOrg(moveIn(lists, id, li, i - 1), id);
+  else if (ev.key === 'ArrowDown' && i < lists[li].ids.length - 1) saveOrg(moveIn(lists, id, li, i + 2), id);
+  else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
+    const to = li + (ev.key === 'ArrowLeft' ? -1 : 1);
+    if (to < 0 || to >= lists.length || (id === org.me.id && lists[to].outside)) return;
+    saveOrg(moveIn(lists, id, to, lists[to].ids.length), id);
+  }
+});
 $('org').addEventListener('change', async (ev) => {
-  const s = ev.target.closest('[data-line]');
   const d = ev.target.closest('[data-od]');
+  const dn = ev.target.closest('.dname');
   try {
-    if (s) await api('/api/org/line', { id: Number(s.dataset.line), reports_to: s.value || null });
-    else if (d) await api('/api/org/details', { id: Number(d.dataset.id), [d.dataset.od]: d.value });
-    else return;
-    orgEdit = true; loadPeople();
+    if (d) { await api('/api/org/details', { id: Number(d.dataset.id), role: d.value }); orgEdit = true; return loadPeople(); }
+    if (dn) {
+      const { lists, li } = orgAt(dn);
+      const name = dn.value.trim() || null;
+      extraDepts = extraDepts.map((x) => (x === lists[li].department ? name : x)).filter(Boolean);
+      lists[li].department = name;
+      return saveOrg(lists);
+    }
   } catch (e) { await loadPeople(); $('omsg').textContent = e.message; }
+});
+$('org').addEventListener('submit', (ev) => {
+  if (ev.target.id !== 'adddept') return;
+  ev.preventDefault();
+  const name = ev.target.d.value.trim();
+  if (name && !extraDepts.includes(name)) extraDepts.push(name);
+  renderOrg(true);
 });
 $('org').addEventListener('click', async (ev) => {
   if (ev.target.id === 'oedit') { orgEdit = true; return loadPeople(); }
-  if (ev.target.id === 'oconfirm') { await api('/api/org/confirm', {}); orgEdit = false; return loadPeople(); }
+  if (ev.target.id === 'oconfirm') { await api('/api/org/confirm', {}); orgEdit = false; extraDepts = []; return loadPeople(); }
+});
+$('people').addEventListener('click', async (ev) => {
   const sg = ev.target.closest('[data-sg]');
-  if (sg) { await api('/api/people', { id: Number(sg.dataset.sg), trust_group: sg.dataset.g }); orgEdit = true; return loadPeople(); }
-  const mv = ev.target.closest('[data-mv]');
-  if (mv) {
-    // Moving someone sets their seniority just past their neighbour's; reporting lines still win.
-    const list = window.__orgLists.get(mv.closest('.dept').dataset.dept);
-    const i = Number(mv.dataset.i), other = list[mv.dataset.mv === 'up' ? i - 1 : i + 1];
-    if (!other) return;
-    const base = other.seniority ?? 30;
-    await api('/api/org/details', { id: Number(mv.dataset.id), level: mv.dataset.mv === 'up' ? base + 1 : base - 1 });
-    orgEdit = true; loadPeople();
-  }
+  if (sg) { await api('/api/people', { id: Number(sg.dataset.sg), trust_group: sg.dataset.g }); loadPeople(); }
 });
 
 // ---------- Ask Relay drawer ----------

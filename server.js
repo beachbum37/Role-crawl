@@ -204,13 +204,20 @@ async function consoleTurn(req, res, body) {
     if (want && fs.existsSync(want)) cwd = want;
   }
   if (!fs.existsSync(cwd)) return json(res, 400, { error: `Console folder not found: ${cwd}. Fix console.cwd in config/relay.yaml.` });
+  // Edits (console.access files / files_and_web) are limited to one folder you name; never your whole home folder.
+  let workFolder = null;
+  if ((c.relay.console?.access ?? 'read_only') !== 'read_only') {
+    workFolder = c.relay.console?.work_folder ? path.resolve(expandHome(c.relay.console.work_folder)) : null;
+    if (!workFolder || !fs.existsSync(workFolder)) return json(res, 400, { error: 'Set console.work_folder in config/relay.yaml to the one folder Relay may edit, or set console.access to read_only.' });
+    if (workFolder === path.resolve(expandHome('~')) || workFolder === path.parse(workFolder).root) return json(res, 400, { error: 'console.work_folder is your whole home folder or drive. Name your analysis folder instead.' });
+  }
 
   res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store' });
   const send = (o) => res.write(JSON.stringify(o) + '\n');
   let sid = resume;
   const run = runClaude({
     command: c.relay.claude?.command ?? 'claude',
-    args: consoleArgs({ cfg: c, memoryFile: MEMORY_FILE, mcpConfigFile: MCP_FILE, resume }),
+    args: consoleArgs({ cfg: c, memoryFile: MEMORY_FILE, mcpConfigFile: MCP_FILE, resume, workFolder }),
     input: prompt,
     cwd,
     onEvent: (e) => {
@@ -260,7 +267,7 @@ const routes = {
   'GET /api/ideas': (req, res) => json(res, 200, ideasModel()),
   'GET /api/journal': (req, res) => json(res, 200, db.journal()),
   'GET /api/people': (req, res) => json(res, 200, { people: relay.peopleView(), groups: groups(cfg().permissions), org: relay.orgView() }),
-  'POST /api/org/line': (req, res, b) => { relay.setReportsTo(Number(b.id), b.reports_to ?? null); ok(res); },
+  'POST /api/org/arrange': (req, res, b) => { relay.arrangeOrg(b.lists); ok(res); },
   'POST /api/org/details': (req, res, b) => { relay.setOrgDetails(Number(b.id), b); ok(res); },
   'POST /api/org/confirm': (req, res) => { relay.confirmOrg(); ok(res); },
   'GET /api/approvals': (req, res) => json(res, 200, db.actions(['pending', 'draft_only', 'approved'])),

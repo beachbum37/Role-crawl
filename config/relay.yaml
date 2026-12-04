@@ -13,6 +13,13 @@ console:
   # Folder Claude works in for new console threads. Point this at your local
   # analysis folder so it can read your files (never production systems).
   cwd: ~
+  # What Ask Relay may do:
+  #   read_only      read your files and sessions (default)
+  #   files          also create and edit files, only inside work_folder
+  #   files_and_web  also read web pages and search the web
+  # Shell commands stay off in every mode. Nothing is sent to anyone without Approvals.
+  access: read_only
+  work_folder:             # e.g. ~/Documents/analysis  (required for files / files_and_web)
   allowed_tools: [Read, Glob, Grep]
   disallowed_tools: [Bash, Write, Edit, NotebookEdit, WebFetch, WebSearch]
 
