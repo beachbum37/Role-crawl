@@ -1,11 +1,29 @@
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 const api = async (path, body) => {
-  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Relay': '1' }, body: JSON.stringify(body) });
+  let r;
+  try {
+    r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Relay': '1' }, body: JSON.stringify(body) });
+  } catch {
+    throw new Error('Relay is not running. Start it with Start Relay.cmd, then reload this page.');
+  }
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || r.statusText);
+  if (!r.ok) throw new Error(j.error || `${r.status} ${r.statusText}`);
   return j;
 };
+// Any failure nobody handled shows here, so nothing fails silently.
+let toastTimer = null;
+function toast(msg) {
+  const t = document.getElementById('toast');
+  if (!t) return;
+  t.innerHTML = `<b>Something went wrong.</b> ${esc(msg)}<span class="muted"> Details are in the Relay window and data\\relay.log.</span><button type="button" aria-label="Dismiss">×</button>`;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 15000);
+}
+window.addEventListener('unhandledrejection', (ev) => toast(ev.reason?.message ?? String(ev.reason)));
+window.addEventListener('error', (ev) => toast(ev.message));
+document.addEventListener('click', (ev) => { if (ev.target.closest('#toast button')) document.getElementById('toast').hidden = true; });
 const flash = (el, msg) => { el.textContent = msg; };
 
 let T = null; // last /api/today
@@ -84,9 +102,17 @@ $('addf').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const title = $('newt').value.trim();
   if (!title) return;
-  await api('/api/commitments', { title, project: $('newp').value, type: $('newty').value });
+  $('addmsg').textContent = 'Adding…';
+  let r;
+  try { r = await api('/api/commitments', { title, project: $('newp').value, type: $('newty').value }); }
+  catch (e) { $('addmsg').textContent = 'Not added: ' + e.message; return; }
   $('newt').value = '';
-  loadToday(); loadPeople();
+  await loadToday(); loadPeople();
+  const added = T.open.find((x) => x.id === r.id);
+  $('addmsg').textContent = added ? `Added under ${added.type}, ranked #${added.rank} today.` : 'Added.';
+  const row = document.querySelector(`#types [data-id="${CSS.escape(r.id)}"]`)?.closest('.task');
+  if (row) { row.classList.add('fresh'); row.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); setTimeout(() => row.classList.remove('fresh'), 4000); }
+  setTimeout(() => { $('addmsg').textContent = ''; }, 8000);
 });
 
 // ---------- routines in plain words ----------
@@ -137,7 +163,10 @@ $('prf').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const f = new FormData(ev.target);
   const items = [0, 1, 2, 3, 4].map((i) => ({ text: f.get('t' + i), project: f.get('p' + i) })).filter((x) => String(x.text).trim());
-  try { await api('/api/priorities', { items }); editingPri = false; loadToday(); } catch (e) { alert(e.message); }
+  if (!items.length) { $('prmsg').textContent = 'Type at least one priority above, then confirm.'; ev.target.querySelector('input')?.focus(); return; }
+  $('prmsg').textContent = 'Saving…';
+  try { await api('/api/priorities', { items }); editingPri = false; $('prmsg').textContent = ''; loadToday(); }
+  catch (e) { $('prmsg').textContent = 'Not saved: ' + e.message; }
 });
 
 // ---------- projects at review (from routines config) ----------
@@ -155,10 +184,11 @@ function sessionCard(s) {
   return `<div class="s${s.included ? '' : ' off'}" style="border-color:${col(s.project)}">`
     + `<div class="m shead"><label class="chk" title="Job-relevant: Ask Relay remembers it"><input type="checkbox" data-flag="${esc(s.id)}"${s.included ? ' checked' : ''}>Job-relevant</label>`
     + `<b style="color:${s.project === 'Monthly cycle' ? '#eef4f1' : col(s.project)}">${esc(s.project)}</b><span>${s.source === 'claude.ai' ? 'claude.ai' : s.source === 'relay' ? 'Relay' : 'Claude Code'}</span><span style="margin-left:auto">${esc(shortDate(s.lastMoved))}</span></div>`
-    + `<button type="button" class="open" data-sid="${esc(s.id)}" title="${open}"><span class="t">${esc(s.title)}</span><span class="l">${esc(s.line)}</span></button>`
+    + `<div class="open-wrap"><button type="button" class="open" data-sid="${esc(s.id)}" title="${open}"><span class="t">${esc(s.title)}</span><span class="l">${esc(s.line)}</span></button></div>`
     + `<div class="btns"><button type="button" class="go" data-sid="${esc(s.id)}">${open}</button>`
     + (s.url ? `<a class="go" href="${esc(s.url)}" target="_blank" rel="noopener">Open in Claude ↗</a>` : '')
     + (s.resumable ? `<button type="button" class="go" data-cmd="${esc(s.id)}" title="${esc(resumeCmd(s))}">Copy resume command</button>` : '')
+    + `<button type="button" class="go" data-rename="${esc(s.id)}" title="Give this session the name you know it by">Rename</button>`
     + '</div></div>';
 }
 function renderSessions() {
@@ -169,7 +199,7 @@ function renderSessions() {
   const off = sessions.filter((s) => !s.included && inProj(s));
   const total = sessions.filter((s) => s.included).length;
   $('scount').textContent = `${total} job-relevant`;
-  $('fab').textContent = `Ask Relay · ${total} sessions`;
+  $('askn').textContent = `${total} sessions in memory`;
   $('sessions').innerHTML = on.map(sessionCard).join('') || '<div class="l">No job-relevant sessions for this project yet.</div>';
   $('showun').hidden = !off.length;
   $('showun').textContent = showUnchecked ? `Hide ${off.length} unchecked sessions` : `Show ${off.length} unchecked sessions (not in memory)`;
@@ -181,7 +211,26 @@ $('filt').addEventListener('click', (ev) => { const b = ev.target.closest('butto
 $('showun').addEventListener('click', () => { showUnchecked = !showUnchecked; renderSessions(); });
 async function onSessionClick(ev) {
   const f = ev.target.closest('[data-flag]');
-  if (f) { await api('/api/sessions/flag', { id: f.dataset.flag, included: f.checked }); return loadSessions(); }
+  if (f) {
+    // Move the card right away; put it back if the save fails.
+    const s = sessions.find((x) => x.id === f.dataset.flag);
+    const was = s.included;
+    s.included = f.checked; renderSessions();
+    try { await api('/api/sessions/flag', { id: s.id, included: s.included }); }
+    catch (e) { s.included = was; renderSessions(); throw e; }
+    return loadSessions();
+  }
+  const rn = ev.target.closest('[data-rename]');
+  if (rn) {
+    const s = sessions.find((x) => x.id === rn.dataset.rename);
+    const box = rn.closest('.s').querySelector('.open .t');
+    box.outerHTML = `<form class="rename" data-rid="${esc(s.id)}"><input value="${esc(s.title)}" aria-label="Session name" maxlength="140"><button class="go" type="submit">Save</button><button class="go" type="button" data-rcancel>Cancel</button>${s.auto_title && s.auto_title !== s.title ? `<button class="go" type="button" data-rreset>Use Claude's name</button>` : ''}</form>`;
+    const inp = rn.closest('.s').querySelector('.rename input'); inp.focus(); inp.select();
+    return;
+  }
+  if (ev.target.closest('[data-rcancel]')) return renderSessions();
+  if (ev.target.closest('[data-rreset]')) { const id = ev.target.closest('.rename').dataset.rid; await api('/api/sessions/title', { id, title: '' }); return loadSessions(); }
+  if (ev.target.closest('.rename')) return;
   const c = ev.target.closest('[data-cmd]');
   if (c) {
     const s = sessions.find((x) => x.id === c.dataset.cmd);
@@ -198,6 +247,13 @@ async function onSessionClick(ev) {
   openDrawer();
 }
 $('sessions').addEventListener('click', onSessionClick);
+for (const el of [$('sessions'), $('unchecked')]) el.addEventListener('submit', async (ev) => {
+  const f = ev.target.closest('.rename');
+  if (!f) return;
+  ev.preventDefault();
+  await api('/api/sessions/title', { id: f.dataset.rid, title: f.querySelector('input').value });
+  loadSessions();
+});
 $('unchecked').addEventListener('click', onSessionClick);
 
 // ---------- ideas ----------
@@ -225,22 +281,46 @@ $('journal').addEventListener('click', async (ev) => {
   await api('/api/journal/delete', { id: Number(b.dataset.jdel) });
   loadJournal();
 });
+// The text box grows with what's in it, so a page of drafts is all visible at once.
+function growJournal() { const t = $('jt'); t.style.height = 'auto'; t.style.height = Math.max(72, t.scrollHeight + 4) + 'px'; }
+$('jt').addEventListener('input', growJournal);
+let jDrafts = null; // drafted entries waiting in the box: [{day, text, source}]
+function setDrafts(list) {
+  jDrafts = list && list.length ? list : null;
+  $('jclear').hidden = !jDrafts;
+  $('jsave').textContent = jDrafts ? `Save ${jDrafts.length} ${jDrafts.length === 1 ? 'entry' : 'entries'}` : 'Save entry';
+}
+$('jclear').addEventListener('click', () => { $('jt').value = ''; setDrafts(null); growJournal(); flash($('jmsg'), ''); });
 $('jf').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const text = $('jt').value.trim();
   if (!text) return;
-  await api('/api/journal', { text });
-  $('jt').value = '';
+  try {
+    if (jDrafts) {
+      // One entry per paragraph; each keeps the session it was drafted from, in order.
+      const paras = text.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+      const entries = paras.map((t, i) => ({ text: t.replace(/^\d{4}-\d{2}-\d{2} · /, ''), day: jDrafts[i]?.day, source: jDrafts[i]?.source }));
+      const r = await api('/api/journal', { entries });
+      flash($('jmsg'), `Saved ${r.added} ${r.added === 1 ? 'entry' : 'entries'}.`);
+    } else { await api('/api/journal', { text }); flash($('jmsg'), 'Saved.'); }
+  } catch (e) { flash($('jmsg'), 'Not saved: ' + e.message); return; }
+  $('jt').value = ''; setDrafts(null); growJournal();
   loadJournal();
 });
 $('draftj').addEventListener('click', async () => {
   const b = $('draftj');
   b.disabled = true;
-  flash($('jmsg'), 'Drafting entries from your recent sessions…');
+  flash($('jmsg'), 'Reading your recent sessions… this can take up to a minute.');
   try {
     const r = await api('/api/journal/draft', {});
-    flash($('jmsg'), r.added ? `Added ${r.added} auto-generated ${r.added === 1 ? 'entry' : 'entries'}. Delete any that miss.` : r.note || 'Nothing new to draft.');
-    loadJournal();
+    if (r.entries?.length) {
+      const mine = $('jt').value.trim();
+      $('jt').value = r.entries.map((e) => `${e.day} · ${e.text}`).join('\n\n') + (mine ? '\n\n' + mine : '');
+      setDrafts(r.entries);
+      growJournal();
+      $('jt').focus();
+      flash($('jmsg'), `${r.entries.length} draft ${r.entries.length === 1 ? 'entry' : 'entries'}, one per paragraph. Edit or delete any, then save.`);
+    } else flash($('jmsg'), r.note || 'Nothing new to draft.');
   } catch (e) { flash($('jmsg'), 'Could not draft: ' + e.message); }
   b.disabled = false;
 });
@@ -373,13 +453,12 @@ async function saveOrg(lists, focusId) {
 function renderOrg(gameDone) {
   const cards = people.filter((p) => p.verdict);
   const sec = $('org');
-  sec.hidden = !gameDone || !cards.length;
-  if (sec.hidden) return;
+  sec.hidden = false;
   const company = T?.company || 'the company';
   const editing = orgEdit || !org.confirmed;
   const byId = new Map([[org.me.id, { ...org.me, isMe: true }], ...cards.map((p) => [p.id, p])]);
   $('oh').textContent = org.confirmed ? 'Org chart' : 'Confirm your org chart';
-  $('osub').textContent = org.confirmed ? `Confirmed ${shortDate(org.confirmed)}` : 'Relay guessed these lists. Drag people into the right department and order, then confirm.';
+  $('osub').textContent = org.confirmed ? `Confirmed ${shortDate(org.confirmed)}` : !gameDone ? 'Finish the People cards to bring in everyone Relay found, or add people here. Drag to order, then confirm.' : 'Drag people into the right department and order, add anyone missing, then confirm.';
   $('oacts').innerHTML = editing ? '<button class="btn sm" type="button" id="oconfirm">Looks right, confirm</button>' : '<button class="btn ghost sm" type="button" id="oedit">Edit</button>';
   const lists = orgLists();
   const row = (id) => {
@@ -395,7 +474,9 @@ function renderOrg(gameDone) {
       ? `<input class="dname" data-li="${li}" value="${esc(l.department ?? '')}" placeholder="Name this department" aria-label="Department name">`
       : `<h3>${title}</h3>`;
     return `<section class="dept${l.outside ? ' ext' : ''}" data-li="${li}">${head}<ol>${l.ids.map(row).join('')}</ol>`
-      + (editing && !l.ids.length ? '<p class="drop">Drag people here</p>' : '') + '</section>';
+      + (editing && !l.ids.length ? '<p class="drop">Drag people here</p>' : '')
+      + (editing ? `<form class="oadd" data-li="${li}"><input name="n" placeholder="+ Add a name" aria-label="Add a person to ${l.outside ? 'Outside' : esc(l.department ?? 'this list')}" autocomplete="off"></form>` : '')
+      + '</section>';
   }).join('')
     + (editing ? '<form class="dept add" id="adddept"><input name="d" placeholder="Add a department" aria-label="New department name"><button class="btn ghost sm">Add</button></form>' : '')
     + '</div><div class="omsg" id="omsg" role="status"></div>';
@@ -451,7 +532,22 @@ $('org').addEventListener('change', async (ev) => {
     }
   } catch (e) { await loadPeople(); $('omsg').textContent = e.message; }
 });
-$('org').addEventListener('submit', (ev) => {
+$('org').addEventListener('submit', async (ev) => {
+  const add = ev.target.closest('.oadd');
+  if (add) {
+    // Add someone straight into this list, at the bottom; drag them into place after.
+    ev.preventDefault();
+    const name = add.n.value.trim();
+    if (!name) return;
+    const { lists, li } = orgAt(add);
+    let r;
+    try { r = await api('/api/people', { name }); } catch (e) { $('omsg').textContent = e.message; return; }
+    await loadPeople();
+    lists[li].ids.push(r.id);
+    await saveOrg(lists);
+    document.querySelector(`.dept[data-li="${li}"] .oadd input`)?.focus();
+    return;
+  }
   if (ev.target.id !== 'adddept') return;
   ev.preventDefault();
   const name = ev.target.d.value.trim();
@@ -471,6 +567,15 @@ $('people').addEventListener('click', async (ev) => {
 function openDrawer() { $('console').hidden = false; $('fab').setAttribute('aria-expanded', 'true'); $('cp').focus(); }
 function closeDrawer() { $('console').hidden = true; $('fab').setAttribute('aria-expanded', 'false'); $('fab').focus(); }
 $('fab').addEventListener('click', () => ($('console').hidden ? openDrawer() : closeDrawer()));
+$('askbar').addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  const q = $('aq').value.trim();
+  if (!q) return openDrawer();
+  $('aq').value = '';
+  openDrawer();
+  $('cp').value = q;
+  send();
+});
 $('dclose').addEventListener('click', closeDrawer);
 document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !$('console').hidden) closeDrawer(); });
 

@@ -50,6 +50,8 @@ Then open http://localhost:4317. Leave the PowerShell window open while you use 
 - The first time, Outlook may ask whether to allow a program to access it. Choose **Allow** (your IT setup decides whether it asks).
 - Relay reads the last 3 days of your Inbox (`lookback_days`). On the first run that mail can become tasks too.
 
+**If something doesn't work:** the page shows a red message with the error, and every error is also written in the Relay window and in `data\\relay.log`. Send that text along when reporting a problem.
+
 To run the tests:
 
 ```bash
@@ -73,7 +75,7 @@ Built on the four core objects: **People, Commitments, Routines, Permissions**. 
   - **"Not a priority"** removes the task and stops tasks from that sender. Undo it from the mail bar.
 
   Sources: `outlook` reads classic Outlook for Windows through Outlook itself (`scripts/outlook-mail.ps1`), so there's no sign-in, cloud app or admin setup. The new Outlook app can't be read this way. `folder` reads `.eml` files you drag into a folder. Either way, **mail is read-only**: Relay never sends, moves, deletes, flags or marks a message as read. Relay checks every `check_every_minutes` while it's open, or when you click **Check mail**.
-- **Ask Relay (console).** A slide-out panel, opened from the button at the bottom right or from any session. Runs `claude -p` with a memory digest (`data/memory.md`): standing rules, today's ranking, priorities, people, waiting drafts, journal, and a summary of every actuarial session with the path to its full transcript. What else it may do is set by `console.access` (below). It can always use Relay's tools to queue drafts and add commitments. **It cannot send.** **See what it remembers** shows the digest.
+- **Ask Relay (console).** Type in the bar along the bottom of the page; the conversation opens in a side panel (also from **Conversation**, or from any session). Runs `claude -p` with a memory digest (`data/memory.md`): standing rules, today's ranking, priorities, people, waiting drafts, journal, and a summary of every actuarial session with the path to its full transcript. What else it may do is set by `console.access` (below). It can always use Relay's tools to queue drafts and add commitments. **It cannot send.** **See what it remembers** shows the digest.
 - **Journal.** Your own entries, plus **Draft from sessions**. Drafted entries are marked **Auto-generated**.
 
 ### Relay MCP server

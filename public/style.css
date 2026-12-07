@@ -185,7 +185,6 @@ button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}
 .more{background:transparent;border:1px dashed #3a4440;color:#d6dfdb;border-radius:10px;padding:8px;font-size:13px}
 
 /* ask relay drawer */
-.fab{position:fixed;right:24px;bottom:24px;z-index:20;background:var(--em);color:#04140d;border:0;border-radius:999px;padding:14px 22px;font-weight:800;font-size:16px;box-shadow:0 6px 20px rgba(0,0,0,.25)}
 .drawer{position:fixed;top:0;right:0;bottom:0;width:min(620px,100vw);z-index:30;background:var(--panel);border-left:1px solid var(--line);box-shadow:-8px 0 30px rgba(0,0,0,.18);padding:18px 20px;display:flex;flex-direction:column;gap:10px}
 .drawer[hidden]{display:none}
 .drawer .hd{display:flex;align-items:center}.drawer .hd .btn{margin-left:auto}
@@ -230,3 +229,30 @@ button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}
 
 /* wide monitors: approvals side by side */
 @media(min-width:1500px){#approvals.col{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}}
+
+/* Ask Relay bar, always at the bottom of the window */
+body{padding-bottom:84px}
+.askbar{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;align-items:center;gap:10px;padding:12px max(3vw,16px);background:var(--panel);border-top:1px solid var(--line);box-shadow:0 -6px 20px rgba(0,0,0,.08)}
+.askbar input{flex:1;min-height:46px;border:2px solid var(--em);border-radius:12px;padding:0 14px;font-size:16px;background:var(--bg);color:var(--ink)}
+.askbar input:focus{outline:none;box-shadow:0 0 0 3px light-dark(#c9f2df,#0b3a26)}
+.askbar .muted{font-size:13px;white-space:nowrap}
+@media(max-width:700px){.askbar .muted{display:none}}
+
+/* messages and feedback */
+.fmsg{font-size:13px;color:var(--mute);min-height:0}
+.fmsg:not(:empty){margin-top:2px}
+.task.fresh{background:light-dark(#e3f7ee,#0b3a26);border-radius:8px;transition:background .6s}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:92px;z-index:40;max-width:min(720px,92vw);background:#2a1219;color:#ffe9ef;border-radius:12px;padding:12px 40px 12px 16px;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+.toast .muted{color:#e7b8c6}
+.toast button{position:absolute;top:6px;right:8px;border:0;background:none;color:#ffe9ef;font-size:20px;cursor:pointer}
+
+/* journal: the box grows with its drafts */
+.jr textarea{resize:none;overflow:hidden;transition:height .15s}
+
+/* sessions: rename */
+.s .rename{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:2px 0}
+.s .rename input{flex:1;min-width:180px;min-height:32px;border-radius:8px;border:1px solid #3b4a44;background:#101312;color:#eef4f1;padding:0 8px;font-size:14px}
+
+/* org chart: add a name to a list */
+.oadd input{width:100%;border:0;border-top:1px dashed var(--line);background:transparent;padding:6px 2px 2px;font-size:13px;color:var(--ink)}
+.oadd input:focus{outline:none;border-top-color:var(--em)}

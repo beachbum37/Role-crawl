@@ -42,6 +42,7 @@ function sessionsModel(c = cfg(), all = false) {
     consoleIds: new Set(db.threads().map((t) => t.session_id)),
     internalDir: INTERNAL_DIR,
     flags: db.sessionFlags(),
+    titles: db.sessionTitles(),
     all,
   });
 }
@@ -108,7 +109,8 @@ async function draftJournal() {
   const cands = sessionsModel(c)
     .filter((s) => s.source !== 'claude.ai' && String(s.lastMoved) >= cutoff && !seen.has(s.id + '@' + s.lastMoved))
     .slice(0, c.relay.journal?.draft_max_sessions ?? 8);
-  if (!cands.length) return { added: 0, note: 'No sessions moved since the last drafts.' };
+  const days = c.relay.journal?.draft_window_days ?? 14;
+  if (!cands.length) return { entries: [], note: `None of your job-relevant Claude Code sessions changed in the last ${days} days, or they are already in your journal. (claude.ai threads can't be read.)` };
   const brief = cands.map((s) => ({
     id: s.id, project: s.project, title: s.title, last_moved: String(s.lastMoved).slice(0, 10),
     asks: s.prompts.slice(0, 3).map((p) => p.slice(0, 400)).concat(s.prompts.length > 3 ? [s.prompts.at(-1).slice(0, 400)] : []),
@@ -121,14 +123,13 @@ async function draftJournal() {
     ...rules(c),
     'Reply with ONLY a JSON array: [{"id": "<session id>", "text": "<entry>"}].', '', JSON.stringify(brief, null, 1),
   ].join('\n'), 'journal-draft'));
-  let added = 0;
+  // Drafts come back for you to edit; nothing is saved until you click Save entry.
+  const entries = [];
   for (const e of out) {
     const s = cands.find((x) => x.id === e.id);
-    if (!s || !e.text) continue;
-    db.addJournal({ day: String(s.lastMoved).slice(0, 10), text: String(e.text).trim(), auto: true, source: s.id + '@' + s.lastMoved });
-    added++;
+    if (s && e.text) entries.push({ day: String(s.lastMoved).slice(0, 10), text: String(e.text).trim(), source: s.id + '@' + s.lastMoved });
   }
-  return { added };
+  return { entries, note: entries.length ? null : 'Claude found nothing worth an entry in your recent sessions.' };
 }
 
 /** Guess People cards from the sessions; you confirm each one in the setup game. */
@@ -251,9 +252,17 @@ const readBody = (req) => new Promise((resolve, reject) => {
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
 const PUBLIC = path.join(ROOT, 'public');
 
-const sessionView = (s) => ({ id: s.id, source: s.source, project: s.project, title: s.title, line: s.line, lastMoved: s.lastMoved, resumable: s.resumable, url: s.url, cwd: s.cwd ?? null, auto: s.auto, included: s.included });
+const sessionView = (s) => ({ id: s.id, source: s.source, project: s.project, title: s.title, auto_title: s.auto_title, line: s.line, lastMoved: s.lastMoved, resumable: s.resumable, url: s.url, cwd: s.cwd ?? null, auto: s.auto, included: s.included });
 const ok = (res, extra = {}) => json(res, 200, { ok: true, ...extra });
-const wrapErr = (fn) => async (req, res, b) => { try { await fn(req, res, b); } catch (e) { if (!res.headersSent) json(res, 400, { error: e.message }); } };
+// Every failure is logged in the Relay window and in data/relay.log, so it can be reported.
+function logError(where, e) {
+  const line = `[${new Date().toLocaleString()}] ${where}: ${e?.stack ?? e}`;
+  console.error(line);
+  try { fs.appendFileSync(path.join(DATA_DIR, 'relay.log'), line + '\n'); } catch { /* logging must never break a request */ }
+}
+const wrapErr = (fn) => async (req, res, b) => {
+  try { await fn(req, res, b); } catch (e) { logError(`${req.method} ${req.url}`, e); if (!res.headersSent) json(res, 400, { error: e.message }); }
+};
 
 // ---------- mail -> tasks (read-only) ----------
 let mailBusy = null;
@@ -293,6 +302,13 @@ const routes = {
   'POST /api/mail/unmute': (req, res, b) => { relay.db.unmuteMail(String(b.key)); ok(res); },
   'GET /api/today': (req, res) => json(res, 200, relay.today()),
   'GET /api/sessions': (req, res) => json(res, 200, sessionsModel(cfg(), true).map(sessionView)),
+  'POST /api/sessions/title': (req, res, b) => {
+    const s = sessionsModel(cfg(), true).find((x) => x.id === String(b.id));
+    if (!s) throw new Error('No such session.');
+    const t = String(b.title ?? '').trim().slice(0, 140);
+    db.setSessionTitle(s.id, t && t !== s.auto_title ? t : null);
+    ok(res);
+  },
   'POST /api/sessions/flag': (req, res, b) => {
     const s = sessionsModel(cfg(), true).find((x) => x.id === String(b.id));
     if (!s) throw new Error('No such session.');
@@ -335,10 +351,17 @@ const routes = {
   },
   'POST /api/ideas': (req, res, b) => ok(res, relay.respondIdea(String(b.id), b.response, ideasModel().day)),
   'POST /api/journal': (req, res, b) => {
+    // Drafted entries arrive one per paragraph, each tied to the session it came from.
+    if (Array.isArray(b.entries)) {
+      const list = b.entries.map((e) => ({ text: String(e.text ?? '').trim(), day: /^\d{4}-\d{2}-\d{2}$/.test(e.day ?? '') ? e.day : todayKey(), source: e.source ? String(e.source) : null })).filter((e) => e.text);
+      if (!list.length) return json(res, 400, { error: 'Write something first.' });
+      for (const e of list) db.addJournal({ ...e, auto: !!e.source });
+      return ok(res, { added: list.length });
+    }
     const text = String(b.text ?? '').trim();
     if (!text) return json(res, 400, { error: 'Write something first.' });
     db.addJournal({ day: todayKey(), text });
-    ok(res);
+    ok(res, { added: 1 });
   },
   'POST /api/journal/delete': (req, res, b) => ok(res, { deleted: db.deleteJournal(Number(b.id)) }),
   'POST /api/journal/draft': async (req, res) => json(res, 200, await draftJournal()),
@@ -375,10 +398,10 @@ const server = http.createServer(async (req, res) => {
   try {
     // Block DNS-rebinding and cross-site requests: only our own origin may call the API.
     const host = String(req.headers.host ?? '').replace(/:\d+$/, '');
-    if (!ALLOWED_HOSTS.has(host)) return json(res, 403, { error: 'Forbidden host' });
+    if (!ALLOWED_HOSTS.has(host)) { logError('blocked', `request for host "${host}" (open http://localhost:${port} instead)`); return json(res, 403, { error: `Open Relay at http://localhost:${port}` }); }
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname.startsWith('/api/')) {
-      if (req.method === 'POST' && req.headers['x-relay'] !== '1') return json(res, 403, { error: 'Missing X-Relay header' });
+      if (req.method === 'POST' && req.headers['x-relay'] !== '1') { logError('blocked', `${req.url} without the X-Relay header (a browser extension or proxy may be stripping it)`); return json(res, 403, { error: 'Relay blocked this save because a header was missing. A browser extension or proxy may be removing it.' }); }
       const h = routes[`${req.method} ${url.pathname}`];
       if (!h) return json(res, 404, { error: 'Not found' });
       const body = req.method === 'POST' ? await readBody(req) : {};
@@ -389,12 +412,14 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-cache' });
     fs.createReadStream(file).pipe(res);
   } catch (e) {
+    logError(`${req.method} ${req.url}`, e);
     if (!res.headersSent) json(res, 500, { error: e.message });
     else res.end();
   }
 });
 
 const port = Number(process.env.PORT ?? cfg().relay.port ?? 4317);
+process.on('unhandledRejection', (e) => logError('background', e));
 server.listen(port, '127.0.0.1', () => {
   console.log(`Relay is running at http://localhost:${port}`);
   try { refreshMemory(); } catch (e) { console.warn('Memory digest not built yet:', e.message); }

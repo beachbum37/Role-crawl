@@ -30,7 +30,7 @@
     <div class="hd"><h2 id="prh">Confirm this week's priorities</h2><span class="muted" id="prsub">Your list ranks against these all week.</span></div>
     <form id="prf" class="col">
       <div id="prrows" class="col"></div>
-      <div class="crow"><button class="btn" type="submit">Confirm priorities</button><button class="btn ghost" type="button" id="prcancel" hidden>Cancel</button></div>
+      <div class="crow"><button class="btn" type="submit">Confirm priorities</button><button class="btn ghost" type="button" id="prcancel" hidden>Cancel</button><span class="fmsg" id="prmsg" role="status"></span></div>
     </form>
   </section>
 
@@ -55,6 +55,7 @@
         <select id="newty" aria-label="Type of work"><option value="">Type: guess</option></select>
         <button class="btn" type="submit">Add</button>
       </form>
+      <div class="fmsg" id="addmsg" role="status"></div>
       <form class="add" id="routf">
         <label for="routt" class="sr">New routine</label>
         <input id="routt" placeholder="Add a routine in plain words, e.g. every quarter close, rerun the forecast" autocomplete="off">
@@ -79,7 +80,7 @@
       <form id="jf" class="col">
         <label for="jt" class="sr">New journal entry</label>
         <textarea id="jt" placeholder="What did you decide or learn today?"></textarea>
-        <button class="btn" type="submit" style="align-self:flex-start">Save entry</button>
+        <div class="crow"><button class="btn" type="submit" id="jsave">Save entry</button><button class="btn ghost" type="button" id="jclear" hidden>Discard drafts</button></div>
       </form>
       <div id="jmsg" class="muted" role="status"></div>
       <div id="journal" class="col"></div>
@@ -114,7 +115,14 @@
   </section>
 
 </main>
-<button class="fab" id="fab" type="button" aria-controls="console" aria-expanded="false">Ask Relay</button>
+<form class="askbar" id="askbar" aria-label="Ask Relay">
+  <label for="aq" class="sr">Ask Relay</label>
+  <input id="aq" autocomplete="off" placeholder="Ask Relay anything: where did we land on PD limits? Draft the Isaac update.">
+  <span class="muted" id="askn"></span>
+  <button class="btn" type="submit">Ask</button>
+  <button class="btn ghost" type="button" id="fab" aria-controls="console" aria-expanded="false">Conversation</button>
+</form>
+<div class="toast" id="toast" role="alert" hidden></div>
 <aside class="drawer" id="console" aria-labelledby="ch" hidden>
   <div class="hd">
     <h2 id="ch">Ask Relay</h2>
