@@ -157,7 +157,6 @@ button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}
 .msg .qd{display:block;margin-top:8px;font:inherit;font-size:12px;border:1px solid var(--line);background:transparent;border-radius:8px;padding:3px 10px;white-space:normal}
 
 /* org chart */
-.org{grid-column:1/-1}
 .org .acts{margin-left:auto;display:flex;gap:8px}
 .orgwrap{display:flex;flex-direction:column;gap:16px}
 .otree,.otree ul{list-style:none;margin:0;padding:0}
@@ -270,3 +269,21 @@ body{padding-bottom:84px}
 .sfind input{width:100%;min-height:36px;border-radius:10px;border:1px solid #3b4a44;background:#1b211f;color:#eef4f1;padding:0 12px;font-size:14px;margin-bottom:8px}
 .sfind input::placeholder{color:#8fa39a}
 .cai{display:flex;flex-direction:column;gap:4px;margin:6px 0}
+
+/* People = the org chart, in the narrow column beside Approvals */
+.ppl .hd{flex-wrap:wrap;gap:8px}
+.ppl .osub{font-size:13px;margin:-4px 0 8px}
+.ppl .olegend{font-size:12px}
+.ppl .depts{grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
+.pn{border:0;background:none;padding:0;font:inherit;font-weight:600;color:var(--ink);cursor:pointer;text-align:left;white-space:nowrap}
+.pn:hover,.pn[aria-expanded="true"]{text-decoration:underline;text-underline-offset:3px}
+.orow.me .pn{color:var(--emd)}
+.pdet-row{list-style:none}
+.pdet{display:flex;flex-direction:column;gap:3px;font-size:13px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:4px 0 8px}
+.pdet .w{color:var(--mute)}
+.pdet .lk{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:4px}
+.pdet .lk button,.pdet .lk select{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:2px 8px;font-size:12px;min-height:26px}
+.pdet .lk label{display:flex;gap:4px;align-items:center;font-size:12px;color:var(--mute)}
+.pdet .sg{border:1px dashed var(--mus);color:var(--mus);background:transparent;border-radius:8px;padding:2px 8px;font-size:12px;align-self:flex-start}
+.ppl .osum{font-size:14px}
+.ppl .oquick{max-width:none}

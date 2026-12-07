@@ -96,25 +96,16 @@
       <div id="log" class="alog" hidden></div>
     </section>
 
-    <section class="card ppl" aria-labelledby="ph">
-      <div class="hd"><h2 id="ph">People</h2><button class="btn ghost sm" id="seedp" type="button">Guess from sessions</button></div>
+    <section class="card ppl org" id="org" aria-labelledby="oh">
+      <div class="hd"><h2 id="oh">People</h2><span class="acts" id="oacts"></span></div>
+      <div class="muted osub" id="osub"></div>
       <div id="game"></div>
       <div id="pmsg" class="muted" role="status"></div>
-      <div id="people" class="col"></div>
-      <form class="add" id="addperson">
-        <label for="pname" class="sr">Name</label>
-        <input id="pname" placeholder="Add a person" autocomplete="off">
-        <select id="pgroup" aria-label="Trust group"></select>
-        <button class="btn ghost" type="submit">Add</button>
-      </form>
+      <p class="olegend">Higher in a list reports higher. Anyone above you in your own list, or more senior in another department, counts as upward: messages to them always need your OK. Click a name for their details.</p>
+      <div id="orgtree" class="orgwrap"></div>
     </section>
   </div>
 
-  <section class="card org" id="org" aria-labelledby="oh" hidden>
-    <div class="hd"><h2 id="oh">Org chart</h2><span class="muted" id="osub"></span><span class="acts" id="oacts"></span></div>
-    <p class="olegend">Higher in a list reports higher. Anyone above you in your own list, or more senior in another, counts as upward: messages to them always need your OK.</p>
-    <div id="orgtree" class="orgwrap"></div>
-  </section>
 
 </main>
 <form class="askbar" id="askbar" aria-label="Ask Relay">

@@ -406,12 +406,13 @@ let people = [];
 let gameEdit = false;
 let org = null;
 let orgEdit = false;
+let openPerson = null; // whose details are showing
+let gopts = () => '';
 const DIRNOTE = { upward: 'Senior to you: messages always need your OK', unknown: 'Place them in the org chart; until then messages need your OK', external: 'Outside the company' };
 async function loadPeople() {
   const r = await api('/api/people');
   people = r.people; groupsList = r.groups; org = r.org;
-  const gopts = (sel) => groupsList.map((g) => `<option value="${esc(g.id)}"${g.id === sel ? ' selected' : ''}>${esc(g.label)}</option>`).join('');
-  if (!$('pgroup').options.length) $('pgroup').innerHTML = gopts('unknown');
+  gopts = (sel) => groupsList.map((g) => `<option value="${esc(g.id)}"${g.id === sel ? ' selected' : ''}>${esc(g.label)}</option>`).join('');
   const todo = people.filter((p) => !p.verdict);
   const judged = people.filter((p) => p.verdict && p.guess);
   const score = judged.length ? Math.round(100 * judged.reduce((s, p) => s + (p.verdict === 'nailed' ? 1 : p.verdict === 'close' ? 0.5 : 0), 0) / judged.length) : null;
@@ -424,15 +425,7 @@ async function loadPeople() {
       ${gameEdit ? `<form data-pid="${g.id}" data-verdict="${gameEdit}"><input name="role" value="${esc(g.role ?? '')}" placeholder="Title"><input name="department" value="${esc(g.department ?? '')}" placeholder="Department"><input name="relationship" value="${esc(g.relationship ?? '')}" placeholder="Relationship to you"><select name="trust_group">${gopts(g.trust_group)}</select><input name="style" value="${esc(g.style ?? '')}" placeholder="Communication style"><div class="acts"><button class="btn" type="submit">Save card</button></div></form>`
         : `<div class="acts"><button class="btn" data-v="nailed" data-pid="${g.id}">Nailed it</button><button class="btn ghost" data-v="close" data-pid="${g.id}">Close</button><button class="btn ghost" data-v="not" data-pid="${g.id}">Not quite</button></div>`}
     </div>` : score !== null && judged.length ? `<p class="muted" style="margin:0">Setup done: Relay knew your people <span class="score">${score}%</span>. Trust groups now set what it may draft for each.</p>` : '';
-  $('people').innerHTML = people.filter((p) => p.verdict).map((p) => `<div class="pc2"><div class="nm">${p.trusted ? '★ ' : ''}${esc(p.name)}<span class="tag g">${esc(p.group_label)}</span></div>
-    <span class="w">${esc([p.role, p.relationship].filter(Boolean).join(' · ') || 'Role not set')}</span>
-    ${p.style ? `<span class="w">Style: ${esc(p.style)}</span>` : ''}
-    ${p.open.length ? `<span>Open: ${p.open.map(esc).join(' · ')}</span>` : ''}
-    ${p.drafts ? `<span class="w">${p.drafts} draft${p.drafts > 1 ? 's' : ''} in Approvals</span>` : ''}
-    ${DIRNOTE[p.direction] ? `<span class="w">${DIRNOTE[p.direction]}</span>` : ''}
-    ${p.suggested_group ? `<button type="button" class="sg" data-sg="${p.id}" data-g="${esc(p.suggested_group)}">Set trust group to ${esc(p.suggested_label)}?</button>` : ''}
-    <div class="lk"><select data-tg="${p.id}" aria-label="Trust group for ${esc(p.name)}">${gopts(p.trust_group)}</select><button type="button" data-trust="${p.id}" data-on="${p.trusted ? 0 : 1}">${p.trusted ? 'Unflag trusted' : 'Flag as trusted'}</button><button type="button" data-ask="${esc(p.name)}">Ask about ${esc(p.name)}</button><button type="button" data-pdel="${p.id}">Remove</button></div></div>`).join('')
-    || (g ? '' : '<p class="muted" style="margin:0">No people yet. Let Relay guess them from your sessions, then confirm each card in about two minutes.</p>');
+  if (!g && !people.some((p) => p.verdict)) $('game').innerHTML = '<p class="muted" style="margin:0">No people yet. Click Guess from sessions and Relay finds them in your sessions; confirm each card in about two minutes. Or add people to the lists below.</p>';
   renderOrg(!g);
 }
 
@@ -474,6 +467,25 @@ async function saveOrg(lists, focusId) {
   orgEdit = true; await loadPeople();
   if (focusId != null) document.querySelector(`.orow[data-id="${focusId}"]`)?.focus();
 }
+/** A person's details, shown under their name when you click it. */
+function personDetail(p) {
+  if (!p || p.isMe) return '';
+  const bits = [
+    `<span class="w">${esc([p.role, p.relationship].filter(Boolean).join(' · ') || 'No title yet')}</span>`,
+    p.style ? `<span class="w">Style: ${esc(p.style)}</span>` : '',
+    p.open?.length ? `<span>Open: ${p.open.map(esc).join(' · ')}</span>` : '',
+    p.drafts ? `<span class="w">${p.drafts} draft${p.drafts > 1 ? 's' : ''} in Approvals</span>` : '',
+    DIRNOTE[p.direction] ? `<span class="w">${DIRNOTE[p.direction]}</span>` : '',
+    p.suggested_group ? `<button type="button" class="sg" data-sg="${p.id}" data-g="${esc(p.suggested_group)}">Set trust group to ${esc(p.suggested_label)}?</button>` : '',
+    `<div class="lk"><label>Trust group <select data-tg="${p.id}" aria-label="Trust group for ${esc(p.name)}">${gopts(p.trust_group)}</select></label>`
+      + `<button type="button" data-trust="${p.id}" data-on="${p.trusted ? 0 : 1}">${p.trusted ? 'Unflag trusted' : 'Flag as trusted'}</button>`
+      + `<button type="button" data-ask="${esc(p.name)}">Ask about ${esc(p.name.split(' ')[0])}</button>`
+      + `<button type="button" data-pdel="${p.id}">Remove</button></div>`,
+  ];
+  return `<div class="pdet">${bits.join('')}</div>`;
+}
+const nameBtn = (p) => `<button type="button" class="pn" data-person="${p.id}" aria-expanded="${openPerson === p.id}">${p.trusted ? '★ ' : ''}${esc(p.isMe ? p.name + ' (me)' : p.name)}</button>`;
+
 function renderOrg(gameDone) {
   const cards = people.filter((p) => p.verdict);
   const sec = $('org');
@@ -481,9 +493,10 @@ function renderOrg(gameDone) {
   const company = T?.company || 'the company';
   const editing = orgEdit || !org.confirmed;
   const byId = new Map([[org.me.id, { ...org.me, isMe: true }], ...cards.map((p) => [p.id, p])]);
-  $('oh').textContent = org.confirmed ? 'Org chart' : 'Confirm your org chart';
-  $('osub').textContent = org.confirmed ? `Confirmed ${shortDate(org.confirmed)}` : !gameDone ? 'Finish the People cards to bring in everyone Relay found, or add people here. Drag to order, then confirm.' : 'Drag people into the right department and order, add anyone missing, then confirm.';
-  $('oacts').innerHTML = editing ? '<button class="btn sm" type="button" id="oconfirm">Looks right, confirm</button>' : '<button class="btn ghost sm" type="button" id="oedit">Modify org chart</button>';
+  $('oh').textContent = 'People';
+  $('osub').textContent = org.confirmed && !editing ? `Org chart confirmed ${shortDate(org.confirmed)}. Click a name for details.` : !gameDone ? 'Finish the People cards to bring in everyone Relay found, or add people here. Drag to order, then confirm.' : 'Drag people into the right department and order, add anyone missing, then confirm.';
+  $('oacts').innerHTML = '<button class="btn ghost sm" type="button" id="seedp">Guess from sessions</button>'
+    + (editing ? '<button class="btn sm" type="button" id="oconfirm">Looks right, confirm</button>' : '<button class="btn ghost sm" type="button" id="oedit">Modify org chart</button>');
   const lists = orgLists();
   sec.classList.toggle('collapsed', !editing);
   window.__orgState = lists;
@@ -493,8 +506,8 @@ function renderOrg(gameDone) {
     const execs = cards.filter((p) => p.trust_group === 'executive').sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
     const mine = Math.max(0, lists.findIndex((l) => l.ids.includes(org.me.id)));
     $('orgtree').innerHTML = `<div class="osum"><span class="lbl">Executive</span>`
-      + (execs.map((p) => `<span class="ex"><b>${esc(p.name)}</b>${p.role ? `<span class="t">${esc(p.role)}</span>` : ''}</span>`).join('') || '<span class="muted">No one in the Executive group yet. Set it on their People card.</span>')
-      + `</div><form class="oquick" id="oquick"><input name="n" placeholder="Add a person" aria-label="Name of the person to add" autocomplete="off">`
+      + (execs.map((p) => `<span class="ex">${nameBtn(p)}${p.role ? `<span class="t">${esc(p.role)}</span>` : ''}</span>`).join('') || '<span class="muted">No one in the Executive group yet. Click Modify org chart, then a name, to set it.</span>')
+      + `</div>${execs.some((p) => p.id === openPerson) ? personDetail(byId.get(openPerson)) : ''}<form class="oquick" id="oquick"><input name="n" placeholder="Add a person" aria-label="Name of the person to add" autocomplete="off">`
       + `<select name="li" aria-label="Which list">${lists.map((l, i) => `<option value="${i}"${i === mine ? ' selected' : ''}>${l.outside ? `Outside ${esc(company)}` : esc(l.department ?? 'No department')}</option>`).join('')}</select>`
       + `<button class="btn ghost sm" type="submit">Add</button></form><div class="omsg" id="omsg" role="status"></div>`;
     return;
@@ -502,9 +515,10 @@ function renderOrg(gameDone) {
   const row = (id) => {
     const p = byId.get(id);
     const name = p.isMe ? `${esc(p.name)} (me)` : esc(p.name);
-    if (!editing) return `<li class="orow${p.isMe ? ' me' : ''}"><b>${name}</b>${p.role ? `<span class="t">${esc(p.role)}</span>` : ''}</li>`;
+    void name;
     return `<li class="orow${p.isMe ? ' me' : ''}" draggable="true" tabindex="0" data-id="${id}" aria-label="${esc(p.name)}. Alt+Up or Down to reorder, Alt+Left or Right to change list.">`
-      + `<span class="grip" aria-hidden="true">☰</span><b>${name}</b><input class="t" data-od="role" data-id="${id}" value="${esc(p.role ?? '')}" placeholder="Title (optional)" aria-label="Title for ${esc(p.name)}"></li>`;
+      + `<span class="grip" aria-hidden="true">☰</span>${nameBtn(p)}<input class="t" data-od="role" data-id="${id}" value="${esc(p.role ?? '')}" placeholder="Title (optional)" aria-label="Title for ${esc(p.name)}"></li>`
+      + (openPerson === id ? `<li class="pdet-row">${personDetail(p)}</li>` : '');
   };
   $('orgtree').innerHTML = '<div class="depts">' + lists.map((l, li) => {
     const title = l.outside ? `Outside ${esc(company)}` : l.department ? esc(l.department) : 'No department yet';
@@ -559,7 +573,9 @@ $('org').addEventListener('keydown', (ev) => {
 $('org').addEventListener('change', async (ev) => {
   const d = ev.target.closest('[data-od]');
   const dn = ev.target.closest('.dname');
+  const tg = ev.target.closest('[data-tg]');
   try {
+    if (tg) { await api('/api/people', { id: Number(tg.dataset.tg), trust_group: tg.value }); return loadPeople(); }
     if (d) { await api('/api/org/details', { id: Number(d.dataset.id), role: d.value }); orgEdit = true; return loadPeople(); }
     if (dn) {
       const { lists, li } = orgAt(dn);
@@ -606,12 +622,44 @@ $('org').addEventListener('submit', async (ev) => {
   renderOrg(true);
 });
 $('org').addEventListener('click', async (ev) => {
-  if (ev.target.id === 'oedit') { orgEdit = true; return loadPeople(); }
-  if (ev.target.id === 'oconfirm') { await api('/api/org/confirm', {}); orgEdit = false; extraDepts = []; return loadPeople(); }
+  const t = ev.target;
+  if (t.id === 'oedit') { orgEdit = true; return loadPeople(); }
+  if (t.id === 'oconfirm') { await api('/api/org/confirm', {}); orgEdit = false; extraDepts = []; return loadPeople(); }
+  if (t.id === 'seedp') {
+    t.disabled = true; flash($('pmsg'), 'Reading your sessions for the people in them… this can take up to a minute.');
+    try {
+      const r = await api('/api/people/seed', {});
+      flash($('pmsg'), r.added ? `${r.added} new ${r.added === 1 ? 'card' : 'cards'} to confirm below.` : 'No new people found in your job-relevant sessions.');
+      await loadPeople();
+    } catch (e) { flash($('pmsg'), 'Could not read sessions: ' + e.message); }
+    t.disabled = false;
+    return;
+  }
+  const pn = t.closest('[data-person]');
+  if (pn) { const id = Number(pn.dataset.person); openPerson = openPerson === id || id === org.me.id ? null : id; return renderOrg(!people.some((p) => !p.verdict)); }
+  const sg = t.closest('[data-sg]');
+  if (sg) { await api('/api/people', { id: Number(sg.dataset.sg), trust_group: sg.dataset.g }); return loadPeople(); }
+  const tr = t.closest('[data-trust]');
+  if (tr) { await api('/api/people', { id: Number(tr.dataset.trust), trusted: tr.dataset.on === '1' }); return loadPeople(); }
+  const d = t.closest('[data-pdel]');
+  if (d) { if (!confirm('Remove this person?')) return; await api('/api/people/delete', { id: Number(d.dataset.pdel) }); openPerson = null; return loadPeople(); }
+  const a = t.closest('[data-ask]');
+  if (a) { setThread(null); openDrawer(); $('cp').value = `About ${a.dataset.ask}: `; $('cp').focus(); }
 });
-$('people').addEventListener('click', async (ev) => {
-  const sg = ev.target.closest('[data-sg]');
-  if (sg) { await api('/api/people', { id: Number(sg.dataset.sg), trust_group: sg.dataset.g }); loadPeople(); }
+// The setup game: confirm or fix each guessed card.
+$('game').addEventListener('click', async (ev) => {
+  const b = ev.target.closest('[data-v]');
+  if (!b) return;
+  if (b.dataset.v === 'nailed') { await api('/api/people', { id: Number(b.dataset.pid), verdict: 'nailed' }); gameEdit = false; return loadPeople(); }
+  gameEdit = b.dataset.v; loadPeople();
+});
+$('game').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const f = new FormData(ev.target);
+  const id = Number(ev.target.dataset.pid);
+  await api('/api/people', { id, verdict: ev.target.dataset.verdict, role: f.get('role'), relationship: f.get('relationship'), trust_group: f.get('trust_group'), style: f.get('style') });
+  if (f.get('department') !== null) await api('/api/org/details', { id, department: f.get('department') });
+  gameEdit = false; loadPeople();
 });
 
 // ---------- Ask Relay drawer ----------
