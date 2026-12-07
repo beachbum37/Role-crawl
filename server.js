@@ -10,10 +10,12 @@ import { listSessions } from './lib/sessions.js';
 import { buildMemory, writeMemory } from './lib/memory.js';
 import { runClaude, consoleArgs, toClientEvent } from './lib/claude.js';
 import { readMail } from './lib/mail.js';
+import { importExport, loadImported } from './lib/claudeai.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG_DIR = process.env.RELAY_CONFIG_DIR ?? path.join(ROOT, 'config');
 const DATA_DIR = process.env.RELAY_DATA_DIR ?? path.join(ROOT, 'data');
+const CLAUDE_AI_DIR = path.join(DATA_DIR, 'claude-ai');
 const INTERNAL_DIR = path.join(DATA_DIR, 'internal'); // cwd for Relay's own background runs
 const MEMORY_FILE = path.join(DATA_DIR, 'memory.md');
 const MCP_FILE = path.join(DATA_DIR, 'mcp.json');
@@ -43,6 +45,7 @@ function sessionsModel(c = cfg(), all = false) {
     internalDir: INTERNAL_DIR,
     flags: db.sessionFlags(),
     titles: db.sessionTitles(),
+    imported: loadImported(CLAUDE_AI_DIR).chats,
     all,
   });
 }
@@ -107,10 +110,10 @@ async function draftJournal() {
   const cutoff = new Date(nowFn().getTime() - (c.relay.journal?.draft_window_days ?? 14) * 864e5).toISOString();
   const seen = db.journalSources();
   const cands = sessionsModel(c)
-    .filter((s) => s.source !== 'claude.ai' && String(s.lastMoved) >= cutoff && !seen.has(s.id + '@' + s.lastMoved))
+    .filter((s) => s.prompts?.length && String(s.lastMoved) >= cutoff && !seen.has(s.id + '@' + s.lastMoved))
     .slice(0, c.relay.journal?.draft_max_sessions ?? 8);
   const days = c.relay.journal?.draft_window_days ?? 14;
-  if (!cands.length) return { entries: [], note: `None of your job-relevant Claude Code sessions changed in the last ${days} days, or they are already in your journal. (claude.ai threads can't be read.)` };
+  if (!cands.length) return { entries: [], note: `None of your job-relevant Claude Code sessions changed in the last ${days} days, or they are already in your journal. (Import your claude.ai chats to include those.)` };
   const brief = cands.map((s) => ({
     id: s.id, project: s.project, title: s.title, last_moved: String(s.lastMoved).slice(0, 10),
     asks: s.prompts.slice(0, 3).map((p) => p.slice(0, 400)).concat(s.prompts.length > 3 ? [s.prompts.at(-1).slice(0, 400)] : []),
@@ -219,7 +222,7 @@ async function consoleTurn(req, res, body) {
   let sid = resume;
   const run = runClaude({
     command: c.relay.claude?.command ?? 'claude',
-    args: consoleArgs({ cfg: c, memoryFile: MEMORY_FILE, mcpConfigFile: MCP_FILE, resume, workFolder }),
+    args: consoleArgs({ cfg: c, memoryFile: MEMORY_FILE, mcpConfigFile: MCP_FILE, resume, workFolder, extraDirs: fs.existsSync(CLAUDE_AI_DIR) ? [CLAUDE_AI_DIR] : [] }),
     input: prompt,
     cwd,
     onEvent: (e) => {
@@ -295,7 +298,27 @@ setInterval(() => {
   if (Date.now() - last >= every * 60_000) checkMail().catch(() => {});
 }, 60_000).unref();
 
+/** Import the claude.ai data export: the browser sends the file as-is. */
+async function importChats(req, res) {
+  try {
+    const parts = [];
+    let size = 0;
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > 2e9) throw new Error('That file is over 2 GB.');
+      parts.push(chunk);
+    }
+    if (!size) throw new Error('No file arrived.');
+    const r = importExport(Buffer.concat(parts), CLAUDE_AI_DIR);
+    const inc = sessionsModel(cfg()).filter((x) => x.id.startsWith('cai-')).length;
+    db.log({ actor: 'you', event: 'claude.ai chats imported', detail: `${r.count} chats · ${inc} job-relevant` });
+    refreshMemory();
+    json(res, 200, { ok: true, count: r.count, included: inc });
+  } catch (e) { logError('POST /api/claude-ai/import', e); json(res, 400, { error: e.message }); }
+}
+
 const routes = {
+  'GET /api/claude-ai': (req, res) => { const x = loadImported(CLAUDE_AI_DIR); json(res, 200, { imported: x.imported, count: x.chats.length }); },
   'GET /api/mail': (req, res) => json(res, 200, mailStatus()),
   'POST /api/mail/check': async (req, res) => json(res, 200, { ...(await checkMail()), status: mailStatus() }),
   'POST /api/mail/not-priority': (req, res, b) => { relay.notPriority(String(b.id)); ok(res); },
@@ -402,6 +425,7 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname.startsWith('/api/')) {
       if (req.method === 'POST' && req.headers['x-relay'] !== '1') { logError('blocked', `${req.url} without the X-Relay header (a browser extension or proxy may be stripping it)`); return json(res, 403, { error: 'Relay blocked this save because a header was missing. A browser extension or proxy may be removing it.' }); }
+      if (req.method === 'POST' && url.pathname === '/api/claude-ai/import') return await importChats(req, res);
       const h = routes[`${req.method} ${url.pathname}`];
       if (!h) return json(res, 404, { error: 'Not found' });
       const body = req.method === 'POST' ? await readBody(req) : {};

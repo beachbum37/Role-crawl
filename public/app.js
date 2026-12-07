@@ -194,9 +194,12 @@ function sessionCard(s) {
 function renderSessions() {
   const names = ['All', ...T.projects.map((p) => p.name)];
   $('filt').innerHTML = names.map((n) => `<button type="button" data-f="${esc(n)}" aria-pressed="${filter === n}">${n === 'All' ? '' : `<span class="sw" style="background:${col(n)}"></span>`}${esc(n)}</button>`).join('');
-  const inProj = (s) => filter === 'All' || s.project === filter;
+  const words = $('sq').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const hay = (s) => [s.title, s.auto_title, s.line, s.project].join(' ').toLowerCase();
+  const inProj = (s) => (filter === 'All' || s.project === filter) && words.every((w) => hay(s).includes(w));
   const on = sessions.filter((s) => s.included && inProj(s));
   const off = sessions.filter((s) => !s.included && inProj(s));
+  if (words.length && off.length) showUnchecked = true; // a search looks everywhere
   const total = sessions.filter((s) => s.included).length;
   $('scount').textContent = `${total} job-relevant`;
   $('askn').textContent = `${total} sessions in memory`;
@@ -208,6 +211,27 @@ function renderSessions() {
 }
 async function loadSessions() { sessions = await api('/api/sessions'); renderSessions(); }
 $('filt').addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (!b) return; filter = b.dataset.f; renderSessions(); });
+$('sq').addEventListener('input', () => renderSessions());
+// claude.ai chats: the data export you download from claude.ai, read here on your PC.
+async function loadCai() {
+  const r = await api('/api/claude-ai');
+  $('caib').textContent = r.imported ? 'Import a newer claude.ai export' : 'Import claude.ai chats';
+  $('caimsg').textContent = r.imported ? `${r.count} chats imported ${shortDate(r.imported)}. Re-import now and then to pick up new ones.` : 'Your claude.ai chats live online; import your data export to see them here.';
+}
+$('caib').addEventListener('click', () => $('caif').click());
+$('caif').addEventListener('change', async () => {
+  const f = $('caif').files[0];
+  if (!f) return;
+  $('caimsg').textContent = `Reading ${f.name}…`;
+  try {
+    const r = await fetch('/api/claude-ai/import', { method: 'POST', headers: { 'X-Relay': '1', 'Content-Type': 'application/octet-stream' }, body: f });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || r.statusText);
+    await loadSessions(); await loadCai();
+    $('caimsg').textContent = `Imported ${j.count} chats; ${j.included} look job-relevant and are checked. Search above to find any of them.`;
+  } catch (e) { $('caimsg').textContent = 'Not imported: ' + e.message; }
+  $('caif').value = '';
+});
 $('showun').addEventListener('click', () => { showUnchecked = !showUnchecked; renderSessions(); });
 async function onSessionClick(ev) {
   const f = ev.target.closest('[data-flag]');
@@ -666,7 +690,7 @@ $('newthread').addEventListener('click', () => setThread(null));
 // ---------- boot + keep current without a manual refresh ----------
 async function refreshAll() {
   await loadToday();
-  await Promise.all([loadSessions(), loadIdeas(), loadJournal(), loadApprovals(), loadPeople(), loadMail()]);
+  await Promise.all([loadSessions(), loadIdeas(), loadJournal(), loadApprovals(), loadPeople(), loadMail(), loadCai()]);
 }
 refreshAll().catch((e) => { $('headline').textContent = 'Relay server not reachable.'; console.error(e); });
 let lastDay = new Date().toDateString();

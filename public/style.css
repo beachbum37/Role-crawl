@@ -265,3 +265,8 @@ body{padding-bottom:84px}
 .oquick{display:flex;gap:8px;margin-top:12px;max-width:640px}
 .oquick input{flex:1;min-height:36px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--bg);font-size:14px}
 .oquick select{min-height:36px;border:1px solid var(--line);border-radius:8px;padding:0 8px;background:var(--bg);font-size:14px}
+
+/* sessions: find and import */
+.sfind input{width:100%;min-height:36px;border-radius:10px;border:1px solid #3b4a44;background:#1b211f;color:#eef4f1;padding:0 12px;font-size:14px;margin-bottom:8px}
+.sfind input::placeholder{color:#8fa39a}
+.cai{display:flex;flex-direction:column;gap:4px;margin:6px 0}

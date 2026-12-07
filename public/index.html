@@ -36,10 +36,12 @@
 
   <section class="card sess" aria-labelledby="sh">
     <div class="hd"><h2 id="sh">Chat sessions</h2><span class="sub" id="scount">Colour = project</span></div>
+    <div class="sfind"><input id="sq" type="search" placeholder="Find a session by name or words" aria-label="Find a session" autocomplete="off"></div>
     <div class="filt" id="filt" role="group" aria-label="Filter by project"></div>
     <div id="sessions" class="slist"></div>
     <button type="button" class="more" id="showun" hidden></button>
     <div id="unchecked" class="slist" hidden></div>
+    <div class="cai" id="cai"><button type="button" class="more" id="caib">Import claude.ai chats</button><input type="file" id="caif" accept=".zip,.json" hidden><span class="sub" id="caimsg"></span></div>
     <div class="sub">Checked sessions are job-relevant: Ask Relay remembers them. Relay pre-checks actuarial ones; uncheck or check any. Click a session to continue it in Ask Relay.</div>
   </section>
 
