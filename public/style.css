@@ -256,3 +256,12 @@ body{padding-bottom:84px}
 /* org chart: add a name to a list */
 .oadd input{width:100%;border:0;border-top:1px dashed var(--line);background:transparent;padding:6px 2px 2px;font-size:13px;color:var(--ink)}
 .oadd input:focus{outline:none;border-top-color:var(--em)}
+
+/* confirmed org chart: Executive names and an add row */
+.org.collapsed .olegend{display:none}
+.osum{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;font-size:15px}
+.osum .lbl{font-weight:800;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
+.osum .ex .t{color:var(--mute);font-size:13px;margin-left:6px}
+.oquick{display:flex;gap:8px;margin-top:12px;max-width:640px}
+.oquick input{flex:1;min-height:36px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--bg);font-size:14px}
+.oquick select{min-height:36px;border:1px solid var(--line);border-radius:8px;padding:0 8px;background:var(--bg);font-size:14px}

@@ -459,8 +459,22 @@ function renderOrg(gameDone) {
   const byId = new Map([[org.me.id, { ...org.me, isMe: true }], ...cards.map((p) => [p.id, p])]);
   $('oh').textContent = org.confirmed ? 'Org chart' : 'Confirm your org chart';
   $('osub').textContent = org.confirmed ? `Confirmed ${shortDate(org.confirmed)}` : !gameDone ? 'Finish the People cards to bring in everyone Relay found, or add people here. Drag to order, then confirm.' : 'Drag people into the right department and order, add anyone missing, then confirm.';
-  $('oacts').innerHTML = editing ? '<button class="btn sm" type="button" id="oconfirm">Looks right, confirm</button>' : '<button class="btn ghost sm" type="button" id="oedit">Edit</button>';
+  $('oacts').innerHTML = editing ? '<button class="btn sm" type="button" id="oconfirm">Looks right, confirm</button>' : '<button class="btn ghost sm" type="button" id="oedit">Modify org chart</button>';
   const lists = orgLists();
+  sec.classList.toggle('collapsed', !editing);
+  window.__orgState = lists;
+  if (!editing) {
+    // Confirmed: just the Executive group, in org order, and a row to add someone.
+    const order = lists.flatMap((l) => l.ids);
+    const execs = cards.filter((p) => p.trust_group === 'executive').sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+    const mine = Math.max(0, lists.findIndex((l) => l.ids.includes(org.me.id)));
+    $('orgtree').innerHTML = `<div class="osum"><span class="lbl">Executive</span>`
+      + (execs.map((p) => `<span class="ex"><b>${esc(p.name)}</b>${p.role ? `<span class="t">${esc(p.role)}</span>` : ''}</span>`).join('') || '<span class="muted">No one in the Executive group yet. Set it on their People card.</span>')
+      + `</div><form class="oquick" id="oquick"><input name="n" placeholder="Add a person" aria-label="Name of the person to add" autocomplete="off">`
+      + `<select name="li" aria-label="Which list">${lists.map((l, i) => `<option value="${i}"${i === mine ? ' selected' : ''}>${l.outside ? `Outside ${esc(company)}` : esc(l.department ?? 'No department')}</option>`).join('')}</select>`
+      + `<button class="btn ghost sm" type="submit">Add</button></form><div class="omsg" id="omsg" role="status"></div>`;
+    return;
+  }
   const row = (id) => {
     const p = byId.get(id);
     const name = p.isMe ? `${esc(p.name)} (me)` : esc(p.name);
@@ -546,6 +560,19 @@ $('org').addEventListener('submit', async (ev) => {
     lists[li].ids.push(r.id);
     await saveOrg(lists);
     document.querySelector(`.dept[data-li="${li}"] .oadd input`)?.focus();
+    return;
+  }
+  if (ev.target.id === 'oquick') {
+    // Added at the bottom of the chosen list; the chart stays confirmed.
+    ev.preventDefault();
+    const f = ev.target, name = f.n.value.trim();
+    if (!name) return;
+    const lists = structuredClone(window.__orgState), li = Number(f.li.value);
+    let r;
+    try { r = await api('/api/people', { name }); lists[li].ids.push(r.id); await api('/api/org/arrange', { lists, keep_confirmed: true }); }
+    catch (e) { $('omsg').textContent = e.message; return; }
+    await loadPeople();
+    $('omsg').textContent = `Added ${name} at the bottom of ${lists[li].outside ? 'Outside' : lists[li].department ?? 'the list'}. Use Modify org chart to move them up.`;
     return;
   }
   if (ev.target.id !== 'adddept') return;
