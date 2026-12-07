@@ -17,7 +17,7 @@ button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}
 
 /* header */
 .top{background:var(--em);color:#04140d;padding:clamp(22px,3vw,40px) max(4vw,16px)}
-.top .wrap{max-width:1320px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:28px;align-items:end}
+.top .wrap{max-width:1880px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:28px;align-items:end}
 .day{font-size:15px;font-weight:600}
 .top h1{font-size:clamp(32px,4.4vw,50px);font-weight:800;margin-top:6px}
 .bd{margin-top:14px;display:flex;gap:3px;flex-wrap:wrap}
@@ -32,8 +32,8 @@ button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}
 @media(max-width:860px){.top .wrap{grid-template-columns:1fr}.next{grid-template-columns:1fr}}
 
 /* grid */
-.grid{max-width:1320px;margin:0 auto;padding:24px max(4vw,16px) 48px;display:grid;grid-template-columns:minmax(260px,.9fr) minmax(0,2.4fr);gap:20px}
-.right{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:20px;align-content:start}
+.grid{max-width:1880px;margin:0 auto;padding:24px max(3vw,16px) 48px;display:grid;grid-template-columns:minmax(300px,1.2fr) minmax(0,2.6fr);gap:20px}
+.right{display:grid;grid-template-columns:minmax(0,2.4fr) minmax(0,1fr);gap:20px;align-content:start}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px;display:flex;flex-direction:column;gap:14px}
 .hd{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.hd>.muted,.hd>.btn{margin-left:auto;font-size:13px}
 @media(max-width:1000px){.grid{grid-template-columns:1fr}.right{grid-template-columns:1fr}}
@@ -52,7 +52,7 @@ button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}
 .s .go:hover{border-color:#eef4f1}
 
 /* tasks */
-.types{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.types{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
 .ty{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
 .ty h3{font-size:14px;font-weight:800;display:flex;gap:8px}.ty h3 span{margin-left:auto;font-weight:500;color:var(--mute)}
 .task{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.35;min-height:32px}
@@ -122,7 +122,7 @@ button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}
 .routprev dl{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:0}.routprev dt{color:var(--mute)}.routprev dd{margin:0}
 
 /* second row */
-.row2{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20px;align-items:start}
+.row2{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:20px;align-items:start}
 @media(max-width:1000px){.row2{grid-template-columns:1fr}}
 .ac{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
 .ac .m{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--mute)}
@@ -227,3 +227,6 @@ button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}
 .mailbar .mute{display:inline-flex;gap:4px;margin:4px 10px 0 0}.mailbar .mute button{border:0;background:none;color:var(--emd);text-decoration:underline;cursor:pointer;font-size:12px}
 .task .why{display:block;font-size:12px;color:var(--mus);margin-top:2px}
 .task .np{border:1px solid var(--line);background:transparent;border-radius:6px;font-size:11px;padding:0 6px;margin-left:4px;color:var(--mute);cursor:pointer}
+
+/* wide monitors: approvals side by side */
+@media(min-width:1500px){#approvals.col{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}}
