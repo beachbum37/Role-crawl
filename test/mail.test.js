@@ -83,6 +83,13 @@ test('"Not a priority" drops the task and stops tasks from that sender; ticking 
   assert.equal(r.db.commitment(t.id).done_at, null);
 });
 
+test('links and tracking URLs never become the ask', () => {
+  const body = 'Micah,\r\n\r\nSee the note below <https://click.example.com/collect/bc/68646c7c3d748966c8c0daf7?u=1>\r\nThoughts on the ILF concern?\r\n\r\nPaul\r\n\r\nFrom: Ann\r\nSent: Monday\r\nCan you look?';
+  assert.equal(extractAsk({ body }), 'Thoughts on the ILF concern?');
+  assert.equal(extractAsk({ body: 'FYI https://x.example.com/a/b?c=1' }), null);
+  assert.equal(extractAsk({ body: 'CAUTION: This email originated from outside. Do not click links?\nCould you resend the triangles?' }), 'Could you resend the triangles?');
+});
+
 test('a first-name card matches the sender when only one card fits', () => {
   const ctx = { me: { names: ['J'], emails: ['j@x'] }, mailCfg: {}, orgCfg: {} };
   const m = { from_name: 'Isaac Cho', from_email: 'i@x', to: [{ email: 'j@x' }], subject: 's', body: '' };

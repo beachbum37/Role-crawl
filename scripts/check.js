@@ -28,7 +28,9 @@ const c = relay.cfg();
 
 // 2. Claude Code CLI (your subscription; Relay never reads its tokens)
 const cmd = c.relay.claude?.command ?? 'claude';
-const v = spawnSync(cmd, ['--version'], { encoding: 'utf8', shell: process.platform === 'win32', timeout: 30000 });
+const v = process.platform === 'win32'
+  ? spawnSync(`"${cmd}" --version`, { encoding: 'utf8', shell: true, timeout: 30000, windowsHide: true })
+  : spawnSync(cmd, ['--version'], { encoding: 'utf8', timeout: 30000 });
 if (v.status === 0) ok(`Claude Code ${v.stdout.trim()}`);
 else { bad(`Claude Code not found ("${cmd}"). Install it (https://code.claude.com), run "claude" once to sign in, then run this check again.`); problems++; }
 
