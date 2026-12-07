@@ -35,3 +35,16 @@ test('imported chats appear as sessions: actuarial ones checked, others unchecke
   assert.equal(rate.url, 'https://claude.ai/chat/11111111-2222-3333-4444-555555555555');
   assert.equal(all.find((s) => s.title === 'Birthday gift ideas').included, false);
 });
+
+test('other export layouts: chats under a key, a map by id, JSON Lines, and title/messages/role names', async () => {
+  const { findChats } = await import('../lib/claudeai.js');
+  const chat = { id: 'x1', title: 'Rate plan', messages: [{ role: 'user', content: 'Quantify it' }] };
+  assert.equal(findChats(JSON.stringify({ conversations: [chat] })).length, 1);
+  assert.equal(findChats(JSON.stringify({ meta: { v: 2 }, data: { items: [chat] } })).length, 1);
+  assert.equal(findChats(JSON.stringify({ x1: chat, x2: { ...chat, id: 'x2' } })).length, 2);
+  assert.equal(findChats([chat, { ...chat, id: 'x2' }].map((c) => JSON.stringify(c)).join('\n')).length, 2);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cai-'));
+  assert.equal(importExport(Buffer.from(JSON.stringify({ conversations: [chat] })), dir).count, 1);
+  assert.equal(loadImported(dir).chats[0].title, 'Rate plan');
+  assert.throws(() => findChats(JSON.stringify({ account: {}, settings: [1] })), /It holds an object with keys account, settings/);
+});
