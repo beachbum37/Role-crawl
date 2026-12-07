@@ -9,7 +9,7 @@ import { groups } from './lib/permissions.js';
 import { listSessions } from './lib/sessions.js';
 import { buildMemory, writeMemory } from './lib/memory.js';
 import { runClaude, consoleArgs, toClientEvent } from './lib/claude.js';
-import { readFolder, readOutlook } from './lib/mail.js';
+import { readMail } from './lib/mail.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG_DIR = process.env.RELAY_CONFIG_DIR ?? path.join(ROOT, 'config');
@@ -264,10 +264,7 @@ async function checkMail() {
   if (mailBusy) return mailBusy;
   mailBusy = (async () => {
     try {
-      const days = Number(mc.lookback_days ?? 3);
-      let r;
-      if ((mc.source ?? 'outlook') === 'folder') r = { me: {}, messages: readFolder(path.resolve(expandHome(mc.folder ?? '~/RelayMail')), Date.now() - days * 864e5) };
-      else r = await readOutlook({ script: path.join(ROOT, 'scripts', 'outlook-mail.ps1'), folder: mc.mailbox_folder ?? 'Inbox', days });
+      const r = await readMail(mc, ROOT);
       const out = relay.checkMail([].concat(r.messages ?? []), r.me ?? {});
       mailError = null;
       if (out.added || out.updated) refreshMemory();

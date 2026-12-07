@@ -15,25 +15,48 @@ The only npm dependency is `yaml`. Relay never reads or reuses Claude's login to
 
 ![Relay Today view](docs/relay-today.png)
 
-## Run it
+## Run it (Windows)
 
-You need Node 22.13 or newer and Claude Code installed and logged in (run `claude` once).
+You need Node 22.13 or newer, Git, and Claude Code installed and signed in (run `claude` once). Open **PowerShell**:
+
+```bash
+git clone -b claude/jolly-cori-47nps5 https://github.com/beachbum37/Role-crawl.git Relay
+```
+
+```bash
+cd Relay
+```
 
 ```bash
 npm install
 ```
 
+Then check the setup. This checks Node, Claude Code and your sessions, reads your recent Outlook mail (read-only) and lists which messages *would* become tasks, without saving anything:
+
+```bash
+npm run check
+```
+
+When the preview looks right, set `enabled: true` in `config/mail.yaml` and start Relay:
+
 ```bash
 npm start
 ```
 
-Then open http://localhost:4317.
+Then open http://localhost:4317. Leave the PowerShell window open while you use Relay; press Ctrl+C to stop it.
+
+**Outlook notes**
+- Use **classic Outlook**, open and signed in. If the "New Outlook" switch at the top right of Outlook is on, turn it off. The new Outlook app can't be read by other programs; see *Mail becomes tasks* below for the folder option.
+- The first time, Outlook may ask whether to allow a program to access it. Choose **Allow** (your IT setup decides whether it asks).
+- Relay reads the last 3 days of your Inbox (`lookback_days`). On the first run that mail can become tasks too.
+
+To run the tests:
 
 ```bash
 npm test
 ```
 
-## What's in this build (Phase 1 of the feature list, no email)
+## What's in this build
 
 Built on the four core objects: **People, Commitments, Routines, Permissions**. Role-specific content (the actuarial cycle, projects, rules) lives in `config/`, not in code.
 
@@ -117,6 +140,6 @@ data/                relay.db and memory.md (git-ignored)
 
 ## Next steps
 
-1. Phase 2: the Outlook connector (read-only first; sending only through Approvals), then the role crawl to pre-fill People cards and your voice by audience.
+1. Outlook drafts (a Draft reply button on mail tasks; saving drafts into Outlook only with your OK), then the role crawl to pre-fill People cards and your voice by audience.
 2. Meeting briefs, promises owed, and Otter recaps through email.
 3. Phone approvals, using the same Approvals queue.

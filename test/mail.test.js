@@ -96,3 +96,14 @@ test('a senior job title from Outlook counts even if they are not in your org ch
   assert.equal(v.task, true);
   assert.match(v.why, /SVP, Claims/);
 });
+
+test('dry run previews tasks without saving anything', () => {
+  const r = setup();
+  const before = r.db.commitments().length;
+  const p = r.checkMail(readFolder(MAIL, 0), { name: 'J Smith', email: 'j.smith@aspire.example' }, { dryRun: true });
+  assert.equal(p.preview.filter((x) => x.task).length, 4);
+  assert.equal(p.preview.filter((x) => x.updates_existing).length, 1); // the reply joins Isaac's thread
+  assert.equal(r.db.commitments().length, before);
+  assert.equal(r.db.meta('mail_checked'), null);
+  assert.equal(r.checkMail(readFolder(MAIL, 0), { name: 'J Smith', email: 'j.smith@aspire.example' }).added, 3); // nothing was marked seen
+});
