@@ -32,8 +32,8 @@ button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}
 @media(max-width:860px){.top .wrap{grid-template-columns:1fr}.next{grid-template-columns:1fr}}
 
 /* grid */
-.grid{max-width:1880px;margin:0 auto;padding:24px max(3vw,16px) 48px;display:grid;grid-template-columns:minmax(300px,1.2fr) minmax(0,2.6fr);gap:20px}
-.right{display:grid;grid-template-columns:minmax(0,2.4fr) minmax(0,1fr);gap:20px;align-content:start}
+.grid{max-width:1880px;margin:0 auto;padding:24px max(3vw,16px) 48px;display:grid;grid-template-columns:minmax(290px,1fr) minmax(0,3.1fr);gap:20px}
+.right{display:grid;grid-template-columns:minmax(0,2.9fr) minmax(0,1fr);gap:20px;align-content:start}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px;display:flex;flex-direction:column;gap:14px}
 .hd{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.hd>.muted,.hd>.btn{margin-left:auto;font-size:13px}
 @media(max-width:1000px){.grid{grid-template-columns:1fr}.right{grid-template-columns:1fr}}
