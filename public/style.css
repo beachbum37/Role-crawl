@@ -322,7 +322,7 @@ body{padding-bottom:84px}
 .task .ord button:disabled{opacity:.25;cursor:default}
 
 /* Project menu on a session card: reads like the label it replaced */
-.sproj{appearance:none;-webkit-appearance:none;background:transparent;border:0;border-bottom:1px dotted currentColor;border-radius:0;font-weight:700;font-size:inherit;padding:0;max-width:150px;text-overflow:ellipsis;cursor:pointer}
+.sproj{appearance:none;-webkit-appearance:none;background:transparent;border:0;border-bottom:1px dotted currentColor;border-radius:0;font-weight:700;font-size:inherit;padding:0;max-width:200px;text-overflow:ellipsis;cursor:pointer}
 .sproj:hover,.sproj:focus{border-bottom-style:solid;outline:none}
 .sproj{field-sizing:content;flex:0 1 auto;min-width:0}
 .shead .chk{white-space:nowrap;flex:none}.shead .chk input{flex:none}
@@ -338,3 +338,8 @@ body{padding-bottom:84px}
 .ppl .osub{margin:-2px 0 2px}
 .org.collapsed .orgwrap{gap:8px}
 .org.collapsed .oquick{margin-top:2px}
+
+/* A near-black project on the dark session panel: outline the stripe and show the name as a pill */
+.s.darkp{box-shadow:inset 0 0 0 0 transparent,-2px 0 0 0 #eef4f1}
+.s.darkp .sproj{border:1px solid #eef4f1;border-radius:6px;padding:0 6px}
+.sess .filt .sw{box-shadow:0 0 0 1px rgba(238,244,241,.6)}

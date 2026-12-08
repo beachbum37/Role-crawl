@@ -32,6 +32,8 @@ let filter = 'All';
 let sessions = [];
 let groupsList = [];
 const col = (p) => colors[p] ?? '#6b7280';
+// A colour too dark to see on the dark session panel (Monthly cycle is near-black).
+const isDark = (hex) => { const m = /^#?([0-9a-f]{6})$/i.exec(hex ?? ''); if (!m) return false; const n = parseInt(m[1], 16); const l = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; return 0.2126 * l(n >> 16) + 0.7152 * l((n >> 8) & 255) + 0.0722 * l(n & 255) < 0.04; };
 const shortDate = (iso) => { const d = new Date(String(iso).length === 10 ? iso + 'T12:00:00' : iso); return isNaN(d) ? '' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
 const projOptions = (sel, skip = []) => T.projects.filter((p) => !skip.includes(p.name)).map((p) => `<option${p.name === sel ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
 
@@ -272,9 +274,10 @@ let showUnchecked = false;
 const resumeCmd = (s) => `${s.cwd ? `cd "${s.cwd}" && ` : ''}claude --resume ${s.id}`;
 function sessionCard(s) {
   const open = s.resumable ? 'Continue in Ask Relay' : 'Ask Relay about this';
-  return `<div class="s${s.included ? '' : ' off'}" style="border-color:${col(s.project)}">`
+  const dark = isDark(col(s.project));
+  return `<div class="s${s.included ? '' : ' off'}${dark ? ' darkp' : ''}" style="border-color:${col(s.project)}">`
     + `<div class="m shead"><label class="chk" title="Job-relevant: Ask Relay remembers it"><input type="checkbox" data-flag="${esc(s.id)}"${s.included ? ' checked' : ''}>Job-relevant</label>`
-    + `<select class="sproj" data-sproj="${esc(s.id)}" aria-label="Project for ${esc(s.title)}" title="${s.picked ? 'You filed it here. Pick Sort by keywords to undo.' : 'Filed by keywords. Pick a project to file it yourself.'}" style="color:${s.project === 'Monthly cycle' || col(s.project) === '#101312' ? '#eef4f1' : col(s.project)}">`
+    + `<select class="sproj" data-sproj="${esc(s.id)}" aria-label="Project for ${esc(s.title)}" title="${s.picked ? 'You filed it here. Pick Sort by keywords to undo.' : 'Filed by keywords. Pick a project to file it yourself.'}" style="${dark ? `background:${col(s.project)};color:#fff` : `color:${col(s.project)}`}">`
       + T.projects.map((p) => `<option${p.name === s.project ? ' selected' : ''}>${esc(p.name)}</option>`).join('')
       + (s.picked ? '<option value="">Sort by keywords</option>' : '') + `</select><span>${s.source === 'claude.ai' ? 'claude.ai' : s.source === 'relay' ? 'Relay' : 'Claude Code'}</span><span style="margin-left:auto">${esc(shortDate(s.lastMoved))}</span></div>`
     + `<div class="open-wrap"><button type="button" class="open" data-sid="${esc(s.id)}" title="${open}"><span class="t">${esc(s.title)}</span><span class="l">${esc(s.line)}</span></button></div>`
