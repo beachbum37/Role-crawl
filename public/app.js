@@ -192,7 +192,8 @@ $('prf').addEventListener('submit', async (ev) => {
 // ---------- projects: shown in the header, edited in Relay ----------
 let editingProj = null; // the rows being edited, or null
 function renderProjects() {
-  $('projchips').innerHTML = '<span>Projects:</span>' + T.projects.map((p) => `<span class="pj"><i style="background:${p.color}"></i>${esc(p.name)}</span>`).join('')
+  // Other is always grey and catches the rest, so the header leaves it out; menus still offer it.
+  $('projchips').innerHTML = '<span>Projects:</span>' + T.projects.filter((p) => p.name !== 'Other').map((p) => `<span class="pj"><i style="background:${p.color}"></i>${esc(p.name)}</span>`).join('')
     + '<button type="button" class="hbtn" id="pjedit">Edit</button>';
   $('projed').hidden = !editingProj;
   if (!editingProj) return;
@@ -273,7 +274,9 @@ function sessionCard(s) {
   const open = s.resumable ? 'Continue in Ask Relay' : 'Ask Relay about this';
   return `<div class="s${s.included ? '' : ' off'}" style="border-color:${col(s.project)}">`
     + `<div class="m shead"><label class="chk" title="Job-relevant: Ask Relay remembers it"><input type="checkbox" data-flag="${esc(s.id)}"${s.included ? ' checked' : ''}>Job-relevant</label>`
-    + `<b style="color:${s.project === 'Monthly cycle' ? '#eef4f1' : col(s.project)}">${esc(s.project)}</b><span>${s.source === 'claude.ai' ? 'claude.ai' : s.source === 'relay' ? 'Relay' : 'Claude Code'}</span><span style="margin-left:auto">${esc(shortDate(s.lastMoved))}</span></div>`
+    + `<select class="sproj" data-sproj="${esc(s.id)}" aria-label="Project for ${esc(s.title)}" title="${s.picked ? 'You filed it here. Pick Sort by keywords to undo.' : 'Filed by keywords. Pick a project to file it yourself.'}" style="color:${s.project === 'Monthly cycle' || col(s.project) === '#101312' ? '#eef4f1' : col(s.project)}">`
+      + T.projects.map((p) => `<option${p.name === s.project ? ' selected' : ''}>${esc(p.name)}</option>`).join('')
+      + (s.picked ? '<option value="">Sort by keywords</option>' : '') + `</select><span>${s.source === 'claude.ai' ? 'claude.ai' : s.source === 'relay' ? 'Relay' : 'Claude Code'}</span><span style="margin-left:auto">${esc(shortDate(s.lastMoved))}</span></div>`
     + `<div class="open-wrap"><button type="button" class="open" data-sid="${esc(s.id)}" title="${open}"><span class="t">${esc(s.title)}</span><span class="l">${esc(s.line)}</span></button></div>`
     + `<div class="btns"><button type="button" class="go" data-sid="${esc(s.id)}">${open}</button>`
     + (s.url ? `<a class="go" href="${esc(s.url)}" target="_blank" rel="noopener">Open in Claude ↗</a>` : '')
@@ -302,6 +305,14 @@ function renderSessions() {
 async function loadSessions() { sessions = await api('/api/sessions'); renderSessions(); }
 $('filt').addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (!b) return; filter = b.dataset.f; renderSessions(); });
 $('sq').addEventListener('input', () => renderSessions());
+// File a session under a project from its card.
+document.addEventListener('change', async (ev) => {
+  const sel = ev.target.closest?.('[data-sproj]');
+  if (!sel) return;
+  try { await api('/api/sessions/project', { id: sel.dataset.sproj, project: sel.value }); }
+  catch (e) { toast('Not filed: ' + e.message); }
+  await loadSessions();
+});
 // claude.ai chats: the data export you download from claude.ai, read here on your PC.
 let caiState = {};
 async function loadCai() {

@@ -320,3 +320,11 @@ body{padding-bottom:84px}
 .pjrow .fixed{font-size:13px;color:var(--mute)}
 @media(max-width:700px){.pjrow{grid-template-columns:44px 1fr auto}.pjrow .kw{grid-column:1/-1}}
 .task .ord button:disabled{opacity:.25;cursor:default}
+
+/* Project menu on a session card: reads like the label it replaced */
+.sproj{appearance:none;-webkit-appearance:none;background:transparent;border:0;border-bottom:1px dotted currentColor;border-radius:0;font-weight:700;font-size:inherit;padding:0;max-width:150px;text-overflow:ellipsis;cursor:pointer}
+.sproj:hover,.sproj:focus{border-bottom-style:solid;outline:none}
+.sproj{field-sizing:content;flex:0 1 auto;min-width:0}
+.shead .chk{white-space:nowrap;flex:none}.shead .chk input{flex:none}
+.shead>span{white-space:nowrap}
+.sproj option{color:#101312;background:#fff}

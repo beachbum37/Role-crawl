@@ -45,3 +45,24 @@ test('task arrows move a task past its neighbour in the same box and priority gr
   } else assert.match(res.reason, /priorities/);
   assert.match(r.moveTask(order()[0], -1).reason ?? '', /top|priorities/);
 });
+
+test('sessions use your project list: a project name counts as a keyword, and a project you pick wins', async () => {
+  const { classify, listSessions } = await import('../lib/sessions.js');
+  const projects = [{ name: 'Marital Neutral', color: '#2f6fdf', keywords: [] }, { name: 'Other', color: '#6b7280', keywords: [] }];
+  assert.equal(classify('Rerun the marital neutral factors for the filing', projects, [])?.project, 'Marital Neutral');
+  assert.equal(classify('Birthday gift ideas', projects, []), null);
+
+  const r = fresh();
+  r.setProjects([...r.cfg().projects.map((p) => ({ ...p, was: p.name })), { name: 'Marital Neutral', color: '#2f6fdf', keywords: [] }]);
+  const cfg = { ...r.cfg(), claudeHome: path.join(ROOT, 'test', 'fixtures', 'claude') };
+  const all = listSessions(cfg, { all: true });
+  const one = all[0];
+  const picked = listSessions(cfg, { all: true, projectOf: new Map([[one.id, 'Marital Neutral']]) }).find((s) => s.id === one.id);
+  assert.equal(picked.project, 'Marital Neutral');
+  assert.equal(picked.picked, true);
+  // a pick for a project that no longer exists falls back to keywords
+  assert.equal(listSessions(cfg, { all: true, projectOf: new Map([[one.id, 'Gone']]) }).find((s) => s.id === one.id).picked, false);
+  // pasted chats filed under a heading named like a project go there
+  const chat = { uuid: 'note-1', title: 'Factor review', topic: 'marital neutral', prompts: ['Factor review'], lastReply: '', created: '2026-12-01', updated: '2026-12-01', pasted: true };
+  assert.equal(listSessions(cfg, { all: true, imported: [chat] }).find((s) => s.id === 'cai-note-1').project, 'Marital Neutral');
+});

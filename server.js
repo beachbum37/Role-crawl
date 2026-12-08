@@ -45,6 +45,7 @@ function sessionsModel(c = cfg(), all = false) {
     internalDir: INTERNAL_DIR,
     flags: db.sessionFlags(),
     titles: db.sessionTitles(),
+    projectOf: db.sessionProjects(),
     imported: loadImported(CLAUDE_AI_DIR).chats,
     all,
   });
@@ -360,6 +361,19 @@ const routes = {
     if (!s) throw new Error('No such session.');
     const t = String(b.title ?? '').trim().slice(0, 140);
     db.setSessionTitle(s.id, t && t !== s.auto_title ? t : null);
+    ok(res);
+  },
+  // File a session under a project yourself (empty = let the keywords decide again).
+  'POST /api/sessions/project': (req, res, b) => {
+    const s = sessionsModel(cfg(), true).find((x) => x.id === String(b.id));
+    if (!s) throw new Error('No such session.');
+    const p = String(b.project ?? '');
+    if (p && !cfg().projects.some((x) => x.name === p)) throw new Error('No such project.');
+    db.setSessionProject(s.id, p || null);
+    // Filing a session under a real project marks it job-relevant.
+    if (p && p !== 'Other' && !s.included) db.setSessionFlag(s.id, true);
+    db.log({ actor: 'you', event: 'session filed under a project', subject: s.title, detail: p || 'keywords decide' });
+    refreshMemory();
     ok(res);
   },
   'POST /api/sessions/flag': (req, res, b) => {
