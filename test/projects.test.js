@@ -86,3 +86,10 @@ test('threads listed in sessions-manual.yaml as Other are sorted by your project
   assert.equal(s.find((x) => x.title === 'Kalman rate adequacy').project, 'Rate adequacy');
   assert.equal(s.find((x) => x.title === 'Standard program').project, 'Standard market strategy');
 });
+
+test('a common word in a project name does not file a session on its own ("development" is not Loss Development)', async () => {
+  const { classify } = await import('../lib/sessions.js');
+  const projects = [{ name: 'Loss Development', keywords: [] }, { name: 'Marital Neutral', keywords: [] }, { name: 'Other', keywords: [] }];
+  assert.equal(classify('Development is moving to Claude Code', projects, []), null);
+  assert.equal(classify('Rerun the loss development factors', projects, [])?.project, 'Loss Development');
+});

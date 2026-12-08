@@ -219,3 +219,15 @@ test('the memory paste layout: topic headings about a project, each conversation
   const s = listSessions(cfg, { all: true, imported: chats });
   assert.equal(s.find((x) => x.title === 'Cohort indication').project, 'Monthly cycle');
 });
+
+test('"## Conversations" followed by same-level category headings: every category keeps its conversations', async () => {
+  const { chatsInText } = await import('../lib/claudeai.js');
+  const text = ['# What Claude learned this week', '', '## Conversations', '', '## Marital Neutral', '', '### Rating factor removal', 'Removing a rating factor.', '- A detail.', '',
+    '## Monthly indication cycle', '', '### Cohort indication', 'A smoother on cohort loss ratios.', '- **Retention:** about 60%.', '',
+    '## Loss Development', '', 'No chats this week.', '', '## Other', '', '### Side project (personal)', '- An app idea.', '',
+    '## Not yet matched', '', '**Titles with no saved details:**', '- ILF script', '- Another title'].join('\n');
+  for (const names of [[], ['Monthly cycle', 'Other'], ['Marital Neutral', 'Monthly cycle', 'Other']]) {
+    assert.deepEqual(chatsInText(text, 'NOW', names).map((c) => [c.title, c.topic]), [
+      ['Rating factor removal', 'Marital Neutral'], ['Cohort indication', 'Monthly indication cycle'], ['Side project (personal)', 'Other']]);
+  }
+});

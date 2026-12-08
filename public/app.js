@@ -325,13 +325,19 @@ $('caib').addEventListener('click', () => $('caif').click());
 $('caif').addEventListener('change', async () => {
   const fs = [...$('caif').files];
   if (!fs.length) return;
-  // A plain text file goes into the paste box, to check before saving.
+  // A plain text file (a memory summary saved from claude.ai) is saved straight away as your pasted notes.
   if (fs.every((f) => /\.(md|txt)$/i.test(f.name))) {
     const text = (await Promise.all(fs.map((f) => f.text()))).join('\n\n');
     $('caif').value = '';
-    if ($('pastef').hidden) $('pasteb').click();
-    $('pastet').value = text;
-    $('pastemsg').textContent = 'Check the text, then click Save.';
+    $('caimsg').textContent = `Reading ${fs.length > 1 ? fs.length + ' files' : fs[0].name}…`;
+    try {
+      const r = await api('/api/claude-ai/paste', { text });
+      await loadSessions(); await loadCai();
+      $('sq').value = ''; filter = 'All'; renderSessions();
+      $('caimsg').textContent = r.chats
+        ? `Saved ${fs.length > 1 ? 'those files' : fs[0].name}: ${r.chats} conversation${r.chats === 1 ? '' : 's'} added to sessions: ${r.titles.slice(0, 8).join('; ')}${r.chats > 8 ? ` and ${r.chats - 8} more` : ''}. It replaces your earlier pasted notes.`
+        : `Saved ${fs[0].name} as background for Ask Relay, but found no conversations in it to add as sessions.`;
+    } catch (e) { $('caimsg').textContent = 'Not saved: ' + e.message; }
     return;
   }
   $('caimsg').textContent = `Reading ${fs.length > 1 ? fs.length + ' files' : fs[0].name}…`;
