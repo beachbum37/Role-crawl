@@ -75,3 +75,14 @@ test('a distinctive word of a project name files a session; generic words do not
   // a real keyword outweighs a name word
   assert.equal(classify('marital split in the triangle', [{ name: 'Marital Neutral', keywords: [] }, { name: 'Monthly cycle', keywords: ['triangle', 'loss triangle'] }], [])?.project, 'Monthly cycle');
 });
+
+test('threads listed in sessions-manual.yaml as Other are sorted by your projects too', async () => {
+  const { listSessions } = await import('../lib/sessions.js');
+  const cfg = { relay: {}, claudeHome: '/nonexistent', actuarialKeywords: [],
+    manualSessions: [{ title: 'Kalman rate adequacy', summary: 'Excel demo of new-business loss ratio', project: 'Other', date: '2026-12-01' },
+      { title: 'Standard program', summary: 'x', project: 'Standard market strategy', date: '2026-11-05' }],
+    projects: [{ name: 'Rate adequacy', keywords: [] }, { name: 'Standard market strategy', keywords: [] }, { name: 'Other', keywords: [] }] };
+  const s = listSessions(cfg, { all: true });
+  assert.equal(s.find((x) => x.title === 'Kalman rate adequacy').project, 'Rate adequacy');
+  assert.equal(s.find((x) => x.title === 'Standard program').project, 'Standard market strategy');
+});
