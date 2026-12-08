@@ -263,7 +263,7 @@ $('caif').addEventListener('change', async () => {
   $('caif').value = '';
 });
 // The simple route: paste text copied from claude.ai; Relay keeps it as a plain file.
-const CAI_PROMPT = 'List every past chat of mine you can find with chat search, newest first, as Markdown: one line per chat with its title as a link to https://claude.ai/chat/<id>, then its date (YYYY-MM-DD), then one sentence on what we worked out. Group them under ## headings by topic. Include links only for chats you actually found.';
+const CAI_PROMPT = "Write out everything you remember about me from memory, as plain Markdown under headings by topic. I'm only interested in work-related sessions. Summarize each conversation and list the title. Put the conversations under a heading called ## Conversations, each as ### followed by its title, then the date (YYYY-MM-DD) if you know it, then its summary.";
 $('pasteb').addEventListener('click', () => {
   const f = $('pastef'), open = f.hidden;
   f.hidden = !open;
@@ -281,7 +281,9 @@ $('pastef').addEventListener('submit', async (ev) => {
   try {
     const r = await api('/api/claude-ai/paste', { text: $('pastet').value });
     await loadSessions(); await loadCai();
-    $('pastemsg').textContent = r.chars ? `Saved. ${r.chats} chat${r.chats === 1 ? '' : 's'} added to sessions; Ask Relay now reads the rest.` : 'Cleared.';
+    $('pastemsg').textContent = !r.chars ? 'Cleared.' : r.chats
+      ? `Saved. ${r.chats} conversation${r.chats === 1 ? '' : 's'} added to sessions; Ask Relay reads the rest as background.`
+      : 'Saved as background for Ask Relay, but no conversations were found to add as sessions. Put them under a heading called "## Conversations", each as "### title" with its summary below, and save again.';
     if (r.chats || !r.chars) { $('pastef').hidden = true; $('pasteb').setAttribute('aria-expanded', 'false'); $('caimsg').textContent = $('pastemsg').textContent; }
   } catch (e) { $('pastemsg').textContent = 'Not saved: ' + e.message; }
 });

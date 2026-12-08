@@ -148,3 +148,23 @@ test('pasted text: chat links become sessions, the rest is kept as notes, and th
   assert.deepEqual(savePasted('  ', dir), { chats: 0, chars: 0 });
   assert.equal(loadPasted(dir).text, '');
 });
+
+test('pasted answers to the memory prompt: conversations are found in the layouts Claude tends to use', async () => {
+  const { chatsInText } = await import('../lib/claudeai.js');
+  const get = (t) => chatsInText(t, 'NOW').map((c) => [c.title, c.created, c.topic, c.lastReply.slice(0, 20)]);
+  // Topic headings, then **bold** titles with a date and a summary; facts above stay notes.
+  assert.deepEqual(get([
+    '## Role and work', '- **Role:** Director of Analytics', '',
+    '## Work-related conversations', '### Reserving',
+    '**Q3 IBNR review** (Oct 2, 2026) — Reviewed tail factors against the 2024 study.', '',
+    '### Pricing', '1. **Rate plan memo** – Drafted the memo on the rate plan.',
+  ].join('\n')), [['Q3 IBNR review', '2026-10-02', 'Reserving', 'Reviewed tail factor'], ['Rate plan memo', 'NOW', 'Pricing', 'Drafted the memo on ']]);
+  // The layout the copied prompt asks for: ### title, date, summary.
+  assert.deepEqual(get(['## Conversations', '### Severity study', '2026-11-20', 'Built severity curves by limit.', '- Compared against ISO', '## Preferences', '- Concise answers'].join('\n')),
+    [['Severity study', '2026-11-20', null, 'Built severity curve']]);
+  // Labels, and a plain list under a sessions heading.
+  assert.deepEqual(get('**Title:** Forecast refresh\n**Date:** 2026-11-20\n**Summary:** Updated with October actuals.').map((c) => c[0]), ['Forecast refresh']);
+  assert.deepEqual(get('## Work sessions\n- Standard market strategy — Compared growth options.\n- Reserve committee prep: Built talking points.').map((c) => c[0]), ['Standard market strategy', 'Reserve committee prep']);
+  // Memory facts alone make no sessions.
+  assert.deepEqual(get('## Work\n- **Role:** Director of Analytics\n- Prefers chain-ladder'), []);
+});
