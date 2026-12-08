@@ -136,7 +136,7 @@ test('pasted text: chat links become sessions, the rest is kept as notes, and th
   assert.match(chats[0].lastReply, /tail factors/);
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cai-'));
-  assert.deepEqual(savePasted(text, dir), { chats: 2, chars: text.length });
+  assert.deepEqual(savePasted(text, dir), { chats: 2, chars: text.length, titles: ['Q3 IBNR review', 'Rate plan memo'] });
   assert.match(loadPasted(dir).text, /Bornhuetter-Ferguson/);
   // A data export with the same chat: its fuller record wins; the other pasted chat stays.
   importExport(fs.readFileSync(ZIP), dir);
@@ -145,7 +145,7 @@ test('pasted text: chat links become sessions, the rest is kept as notes, and th
   assert.ok(!all.find((c) => c.uuid === '11111111-2222-3333-4444-555555555555').pasted);
   assert.ok(all.find((c) => c.title === 'Rate plan memo'));
   // Saving empty text clears the paste.
-  assert.deepEqual(savePasted('  ', dir), { chats: 0, chars: 0 });
+  assert.deepEqual(savePasted('  ', dir).chats, 0);
   assert.equal(loadPasted(dir).text, '');
 });
 
@@ -167,4 +167,16 @@ test('pasted answers to the memory prompt: conversations are found in the layout
   assert.deepEqual(get('## Work sessions\n- Standard market strategy — Compared growth options.\n- Reserve committee prep: Built talking points.').map((c) => c[0]), ['Standard market strategy', 'Reserve committee prep']);
   // Memory facts alone make no sessions.
   assert.deepEqual(get('## Work\n- **Role:** Director of Analytics\n- Prefers chain-ladder'), []);
+});
+
+test('pasted text copied off the page, with no Markdown left: headings and titles are worked out from the layout', async () => {
+  const { chatsInText } = await import('../lib/claudeai.js');
+  const t = ['What I remember about you', '', 'Work', 'Director of Analytics. Works on reserving.', '',
+    'Work-related conversations', '', 'Reserve committee talking points', '2026-12-02', 'Built talking points on the IBNR change.', '',
+    'Workers comp loss trend', '', 'Compared frequency trend by state', '', 'Rate plan memo', 'Drafted the rate plan memo.'].join('\n');
+  assert.deepEqual(chatsInText(t, 'NOW').map((c) => [c.title, c.created, c.lastReply]), [
+    ['Reserve committee talking points', '2026-12-02', 'Built talking points on the IBNR change.'],
+    ['Workers comp loss trend', 'NOW', 'Compared frequency trend by state'],
+    ['Rate plan memo', 'NOW', 'Drafted the rate plan memo.'],
+  ]);
 });

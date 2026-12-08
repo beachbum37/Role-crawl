@@ -282,9 +282,11 @@ $('pastef').addEventListener('submit', async (ev) => {
     const r = await api('/api/claude-ai/paste', { text: $('pastet').value });
     await loadSessions(); await loadCai();
     $('pastemsg').textContent = !r.chars ? 'Cleared.' : r.chats
-      ? `Saved. ${r.chats} conversation${r.chats === 1 ? '' : 's'} added to sessions; Ask Relay reads the rest as background.`
+      ? `Saved. ${r.chats} conversation${r.chats === 1 ? '' : 's'} added to sessions: ${r.titles.slice(0, 8).join('; ')}${r.chats > 8 ? ` and ${r.chats - 8} more` : ''}. Ask Relay reads the rest as background.`
       : 'Saved as background for Ask Relay, but no conversations were found to add as sessions. Put them under a heading called "## Conversations", each as "### title" with its summary below, and save again.';
     if (r.chats || !r.chars) { $('pastef').hidden = true; $('pasteb').setAttribute('aria-expanded', 'false'); $('caimsg').textContent = $('pastemsg').textContent; }
+    // Show the new sessions: clear any search or project filter that could hide them.
+    if (r.chats) { $('sq').value = ''; filter = 'All'; renderSessions(); }
   } catch (e) { $('pastemsg').textContent = 'Not saved: ' + e.message; }
 });
 $('showun').addEventListener('click', () => { showUnchecked = !showUnchecked; renderSessions(); });
