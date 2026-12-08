@@ -333,7 +333,7 @@ async function importChats(req, res) {
     db.log({ actor: 'you', event: 'claude.ai chats imported', detail: `${r.count} chats · ${inc} job-relevant` });
     refreshMemory();
     json(res, 200, { ok: true, count: r.count, included: inc, missing: r.missing ?? [] });
-  } catch (e) { logError('POST /api/claude-ai/import', e); json(res, 400, { error: e.message }); }
+  } catch (e) { logError('POST /api/claude-ai/import', e); json(res, 400, { error: e.message, links: e.links ?? [] }); }
 }
 
 const routes = {

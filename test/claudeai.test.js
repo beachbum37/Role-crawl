@@ -110,3 +110,13 @@ test('the claude.ai layout: conversations.json lists .zip files beside it; only 
   assert.deepEqual(importExport([{ name: mf, buf: Buffer.from(toc) }, { name: 'conversations-000.zip', buf: convZip }], dir), { count: 2 });
   assert.throws(() => importExport([{ name: mf, buf: Buffer.from(toc) }], dir), /table of contents\. Your chats are in conversations-000\.zip.*lists these files: light_metadata-000\.zip/);
 });
+
+test('a table of contents alone: the error carries its own note and any download links', () => {
+  const toc = JSON.stringify({ instructions: 'Download each data file from the export page.', data_files: [{ name: 'conversations-000.zip', url: 'https://example.com/c.zip' }, 'projects-000.zip'] });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cai-'));
+  try { importExport([{ name: 'manifest-1.json', buf: Buffer.from(toc) }], dir); assert.fail('should not import'); }
+  catch (e) {
+    assert.match(e.message, /Download that file.*The export's own note says: "Download each data file from the export page\."/);
+    assert.deepEqual(e.links, [{ name: 'conversations-000.zip', url: 'https://example.com/c.zip' }]);
+  }
+});

@@ -236,11 +236,19 @@ $('caif').addEventListener('change', async () => {
     })]);
     const r = await fetch('/api/claude-ai/import', { method: 'POST', headers: { 'X-Relay': '1', 'Content-Type': 'application/octet-stream' }, body });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error || r.statusText);
+    if (!r.ok) throw Object.assign(new Error(j.error || r.statusText), { links: j.links });
     await loadSessions(); await loadCai();
     $('caimsg').textContent = `Imported ${j.count} chats; ${j.included} look job-relevant and are checked. Search above to find any of them.`
       + (j.missing?.length ? ` Not included: ${j.missing.join(', ')}. Pick those files too next time to add their chats.` : '');
-  } catch (e) { $('caimsg').textContent = 'Not imported: ' + e.message; }
+  } catch (e) {
+    $('caimsg').textContent = 'Not imported: ' + e.message;
+    // Download links from the export's table of contents, if it has them.
+    for (const l of e.links ?? []) {
+      const a = document.createElement('a');
+      a.href = l.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = 'Download ' + l.name;
+      $('caimsg').append(' ', a);
+    }
+  }
   $('caif').value = '';
 });
 $('showun').addEventListener('click', () => { showUnchecked = !showUnchecked; renderSessions(); });
