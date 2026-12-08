@@ -384,7 +384,15 @@ const routes = {
     ok(res);
   },
   'GET /api/ideas': (req, res) => json(res, 200, ideasModel()),
-  'GET /api/journal': (req, res) => json(res, 200, db.journal()),
+  // Entries from before today that you copied into Claude's memory are marked hidden; the page
+  // leaves them out (Ask Relay's memory still has them).
+  'GET /api/journal': (req, res) => { const day = todayKey(); json(res, 200, db.journal().map((e) => ({ ...e, hidden: !!e.saved_at && e.day < day }))); },
+  'POST /api/journal/saved': (req, res, b) => {
+    const ids = (Array.isArray(b.ids) ? b.ids : []).map(Number).filter(Number.isFinite);
+    const n = db.markJournalSaved(ids);
+    if (n) db.log({ actor: 'you', event: 'journal copied to Claude memory', detail: `${n} ${n === 1 ? 'entry' : 'entries'}` });
+    ok(res, { marked: n });
+  },
   'GET /api/people': (req, res) => json(res, 200, { people: relay.peopleView(), groups: groups(cfg().permissions), org: relay.orgView() }),
   'POST /api/org/arrange': (req, res, b) => { relay.arrangeOrg(b.lists, { keepConfirmed: !!b.keep_confirmed }); ok(res); },
   'POST /api/org/details': (req, res, b) => { relay.setOrgDetails(Number(b.id), b); ok(res); },

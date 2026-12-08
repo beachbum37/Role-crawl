@@ -343,3 +343,11 @@ body{padding-bottom:84px}
 .s.darkp{box-shadow:inset 0 0 0 0 transparent,-2px 0 0 0 #eef4f1}
 .s.darkp .sproj{border:1px solid #eef4f1;border-radius:6px;padding:0 6px}
 .sess .filt .sw{box-shadow:0 0 0 1px rgba(238,244,241,.6)}
+
+/* Journal: copy to Claude memory */
+.je .d{display:flex;align-items:center;gap:8px}
+.jmem{margin-left:auto;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:1px 10px;font-size:12px;font-weight:600;white-space:nowrap}
+.jmem.done{color:var(--emd);border-color:transparent}
+.je.old{opacity:.65}
+.jr .hd{flex-wrap:wrap;gap:8px}
+.jr #jearlier{color:var(--ink);border-color:var(--line)}

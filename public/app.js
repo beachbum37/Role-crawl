@@ -471,15 +471,55 @@ $('ideas').addEventListener('click', async (ev) => {
 });
 
 // ---------- journal ----------
-async function loadJournal() {
-  const j = await api('/api/journal');
-  $('journal').innerHTML = j.map((e) => `<div class="je"><div class="d">${esc(shortDate(e.day))}${e.auto ? '<span class="ag">Auto-generated</span>' : ''}<button type="button" class="x" data-jdel="${e.id}" aria-label="Delete entry" title="Delete" style="margin-left:auto;border:0;background:transparent;color:var(--mute)">×</button></div><p>${esc(e.text)}</p></div>`).join('') || '<p class="muted" style="margin:0">No entries yet. Write one, or draft them from your recent sessions.</p>';
+// Entries copy out as facts for Claude's memory. Once copied, an entry leaves this list the next
+// morning (the server marks it hidden); Ask Relay's memory keeps it.
+let journalAll = [];
+let showEarlier = false;
+const longDate = (day) => new Date(day + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+const asFact = (text) => {
+  let t = String(text).replace(/^\d{4}-\d{2}-\d{2} · /, '').replace(/^\s*(?:[-•*]|\d+[.)])\s+/gm, '').replace(/\s+/g, ' ').trim();
+  t = t.charAt(0).toUpperCase() + t.slice(1);
+  return /[.!?]$/.test(t) ? t : t + '.';
+};
+const memoryLine = (e) => `Remember this (from my work journal, ${longDate(e.day)}): ${asFact(e.text)}`;
+function renderJournal() {
+  const visible = journalAll.filter((e) => showEarlier || !e.hidden);
+  const hidden = journalAll.filter((e) => e.hidden).length;
+  $('journal').innerHTML = visible.map((e) => `<div class="je${e.hidden ? ' old' : ''}"><div class="d">${esc(shortDate(e.day))}${e.auto ? '<span class="ag">Auto-generated</span>' : ''}`
+    + `<button type="button" class="jmem${e.saved_at ? ' done' : ''}" data-jmem="${e.id}" title="Copy as a fact to paste into any Claude chat">${e.saved_at ? (e.hidden ? 'In Claude memory · copy again' : 'Copied · clears tomorrow') : 'Copy for Claude memory'}</button>`
+    + `<button type="button" class="x" data-jdel="${e.id}" aria-label="Delete entry" title="Delete" style="border:0;background:transparent;color:var(--mute)">×</button></div><p>${esc(e.text)}</p></div>`).join('')
+    || `<p class="muted" style="margin:0">${hidden ? 'Nothing new today. Earlier entries are in your Claude memory.' : 'No entries yet. Write one, or draft them from your recent sessions.'}</p>`;
+  $('jearlier').hidden = !hidden;
+  $('jearlier').textContent = showEarlier ? 'Hide earlier entries' : `Show ${hidden} earlier ${hidden === 1 ? 'entry' : 'entries'} already in Claude memory`;
+}
+async function loadJournal() { journalAll = await api('/api/journal'); renderJournal(); }
+$('jearlier').addEventListener('click', () => { showEarlier = !showEarlier; renderJournal(); });
+async function copyForMemory(text, ids, done) {
+  try { await navigator.clipboard.writeText(text); }
+  catch { flash($('jmsg'), 'Could not copy. Allow clipboard access for this page and try again.'); return; }
+  await api('/api/journal/saved', { ids });
+  await loadJournal();
+  flash($('jmsg'), done);
 }
 $('journal').addEventListener('click', async (ev) => {
+  const m = ev.target.closest('[data-jmem]');
+  if (m) {
+    const e = journalAll.find((x) => x.id === Number(m.dataset.jmem));
+    return copyForMemory(memoryLine(e), [e.id], 'Copied. Paste it into any Claude chat; Claude saves it to memory. This entry leaves the Journal tomorrow.');
+  }
   const b = ev.target.closest('[data-jdel]');
   if (!b || !confirm('Delete this entry?')) return;
   await api('/api/journal/delete', { id: Number(b.dataset.jdel) });
   loadJournal();
+});
+// The week's entries as one batch of facts, for the memory import skill or a single Claude chat.
+$('jweek').addEventListener('click', async () => {
+  const since = new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10);
+  const week = journalAll.filter((e) => e.day >= since).sort((a, b) => a.day.localeCompare(b.day) || a.id - b.id);
+  if (!week.length) { flash($('jmsg'), 'No journal entries in the last 7 days.'); return; }
+  const text = [`Facts from my work journal in Relay, ${longDate(week[0].day)} to ${longDate(week.at(-1).day)}. Add each one to your memory about me.`, '',
+    ...week.map((e) => `- ${longDate(e.day)}: ${asFact(e.text)}`)].join('\n');
+  return copyForMemory(text, week.map((e) => e.id), `Copied ${week.length} ${week.length === 1 ? 'fact' : 'facts'}. Paste into a Claude chat, or bring them in with the memory import skill. They leave the Journal tomorrow.`);
 });
 // The text box grows with what's in it, so a page of drafts is all visible at once.
 function growJournal() { const t = $('jt'); t.style.height = 'auto'; t.style.height = Math.max(72, t.scrollHeight + 4) + 'px'; }
