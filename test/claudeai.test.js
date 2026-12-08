@@ -88,7 +88,7 @@ test('an export split over several .zip files: all of them together import; one 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cai-'));
   assert.equal(importExport([one, two], dir).count, 2);
   assert.deepEqual(importExport(one, dir), { count: 1, missing: ['chats-2.json'] }); // imports what it has, says what is missing
-  assert.throws(() => importExport(Buffer.from(manifest(['data/chats-1.json'])), dir), /Your chats are in chats-1\.json, which Relay didn't get/);
+  assert.throws(() => importExport(Buffer.from(manifest(['data/chats-1.json'])), dir), /only the export's table of contents\. Your chats are in chats-1\.json/);
   // the earlier import is still there after a failed one
   assert.equal(loadImported(dir).chats.length, 1);
 });
@@ -105,4 +105,8 @@ test('the claude.ai layout: conversations.json lists .zip files beside it; only 
   assert.equal(importExport(makeZip({ 'conversations.json': toc, 'conversations-000.zip': convZip }), dir).count, 2);
   // conversations.json on its own names the file that holds the chats
   assert.throws(() => importExport([{ name: 'conversations.json', buf: Buffer.from(toc) }], dir), /Your chats are in conversations-000\.zip, which Relay didn't get/);
+  // the table of contents can be called manifest-<…>.json
+  const mf = 'manifest-1234-2026-12-07-23-44-25.json';
+  assert.deepEqual(importExport([{ name: mf, buf: Buffer.from(toc) }, { name: 'conversations-000.zip', buf: convZip }], dir), { count: 2 });
+  assert.throws(() => importExport([{ name: mf, buf: Buffer.from(toc) }], dir), /table of contents\. Your chats are in conversations-000\.zip.*lists these files: light_metadata-000\.zip/);
 });
