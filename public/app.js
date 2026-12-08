@@ -220,11 +220,16 @@ async function loadCai() {
 }
 $('caib').addEventListener('click', () => $('caif').click());
 $('caif').addEventListener('change', async () => {
-  const f = $('caif').files[0];
-  if (!f) return;
-  $('caimsg').textContent = `Reading ${f.name}…`;
+  const fs = [...$('caif').files];
+  if (!fs.length) return;
+  $('caimsg').textContent = `Reading ${fs.length > 1 ? fs.length + ' files' : fs[0].name}…`;
   try {
-    const r = await fetch('/api/claude-ai/import', { method: 'POST', headers: { 'X-Relay': '1', 'Content-Type': 'application/octet-stream' }, body: f });
+    // One file goes as-is; several go in one body, each after its length (see splitUpload in server.js).
+    const body = fs.length === 1 ? fs[0] : new Blob(['RELAYFILES1', ...fs.flatMap((f) => {
+      const n = new DataView(new ArrayBuffer(8)); n.setBigUint64(0, BigInt(f.size), true);
+      return [n.buffer, f];
+    })]);
+    const r = await fetch('/api/claude-ai/import', { method: 'POST', headers: { 'X-Relay': '1', 'Content-Type': 'application/octet-stream' }, body });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || r.statusText);
     await loadSessions(); await loadCai();

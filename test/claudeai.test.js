@@ -48,3 +48,47 @@ test('other export layouts: chats under a key, a map by id, JSON Lines, and titl
   assert.equal(loadImported(dir).chats[0].title, 'Rate plan');
   assert.throws(() => findChats(JSON.stringify({ account: {}, settings: [1] })), /It holds an object with keys account, settings/);
 });
+
+// A minimal .zip writer (stored entries) for building test exports.
+import zlib from 'node:zlib';
+function makeZip(files) {
+  const locals = [], dir = [];
+  let off = 0;
+  for (const [name, content] of Object.entries(files)) {
+    const data = Buffer.isBuffer(content) ? content : Buffer.from(content);
+    const nm = Buffer.from(name), crc = zlib.crc32(data);
+    const h = Buffer.alloc(30); h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt32LE(crc, 14);
+    h.writeUInt32LE(data.length, 18); h.writeUInt32LE(data.length, 22); h.writeUInt16LE(nm.length, 26);
+    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt32LE(crc, 16);
+    c.writeUInt32LE(data.length, 20); c.writeUInt32LE(data.length, 24); c.writeUInt16LE(nm.length, 28); c.writeUInt32LE(off, 42);
+    locals.push(h, nm, data); dir.push(c, nm); off += 30 + nm.length + data.length;
+  }
+  const cd = Buffer.concat(dir), e = Buffer.alloc(22);
+  e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(dir.length / 2, 8); e.writeUInt16LE(dir.length / 2, 10);
+  e.writeUInt32LE(cd.length, 12); e.writeUInt32LE(off, 16);
+  return Buffer.concat([...locals, cd, e]);
+}
+const chat = (id, title) => ({ uuid: id, name: title, created_at: '2026-11-01T10:00:00Z', chat_messages: [{ sender: 'human', text: 'Quantify the rate plan', content: [{ type: 'text', text: 'Quantify the rate plan' }] }] });
+const manifest = (files) => JSON.stringify({ instructions: 'Chats are in data_files', created_at: '2026-12-01', total_files: files.length, data_files: files, version: 2 });
+
+test('a conversations.json that lists data files: chats are read from those files, in the same .zip', () => {
+  const zip = makeZip({
+    'conversations.json': manifest(['conversations/part-0001.jsonl', { path: 'conversations/part-0002.json.gz' }]),
+    'conversations/part-0001.jsonl': [chat('a1', 'Reserve review'), chat('a2', 'Loss triangle')].map((c) => JSON.stringify(c)).join('\n'),
+    'conversations/part-0002.json.gz': zlib.gzipSync(JSON.stringify([chat('a3', 'IBNR check'), chat('a1', 'Reserve review')])),
+  });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cai-'));
+  assert.equal(importExport(zip, dir).count, 3); // a1 appears twice, kept once
+  assert.deepEqual(loadImported(dir).chats.map((c) => c.title).sort(), ['IBNR check', 'Loss triangle', 'Reserve review']);
+});
+
+test('an export split over several .zip files: all of them together import; one alone says what is missing', () => {
+  const one = makeZip({ 'conversations.json': manifest(['data/chats-1.json', 'data/chats-2.json']), 'data/chats-1.json': JSON.stringify([chat('b1', 'Pricing memo')]) });
+  const two = makeZip({ 'data/chats-2.json': JSON.stringify([chat('b2', 'Experience study')]) });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cai-'));
+  assert.equal(importExport([one, two], dir).count, 2);
+  assert.throws(() => importExport(one, dir), /split into 2 data files and Relay found 1.*Missing: chats-2\.json/);
+  assert.throws(() => importExport(Buffer.from(manifest(['data/chats-1.json'])), dir), /not conversations\.json on its own/);
+  // the earlier import is still there after a failed one
+  assert.equal(loadImported(dir).chats.length, 2);
+});

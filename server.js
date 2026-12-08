@@ -298,7 +298,23 @@ setInterval(() => {
   if (Date.now() - last >= every * 60_000) checkMail().catch(() => {});
 }, 60_000).unref();
 
-/** Import the claude.ai data export: the browser sends the file as-is. */
+/**
+ * Several files sent in one body: "RELAYFILES1", then for each file an 8-byte length
+ * (little-endian) and its bytes. Anything else is one file sent as-is.
+ */
+function splitUpload(buf) {
+  const MAGIC = 'RELAYFILES1';
+  if (buf.toString('latin1', 0, MAGIC.length) !== MAGIC) return [buf];
+  const out = [];
+  for (let off = MAGIC.length; off < buf.length;) {
+    const n = Number(buf.readBigUInt64LE(off));
+    out.push(buf.subarray(off + 8, off + 8 + n));
+    off += 8 + n;
+  }
+  return out;
+}
+
+/** Import the claude.ai data export: the browser sends the file(s) as-is. */
 async function importChats(req, res) {
   try {
     const parts = [];
@@ -309,7 +325,7 @@ async function importChats(req, res) {
       parts.push(chunk);
     }
     if (!size) throw new Error('No file arrived.');
-    const r = importExport(Buffer.concat(parts), CLAUDE_AI_DIR);
+    const r = importExport(splitUpload(Buffer.concat(parts)), CLAUDE_AI_DIR);
     const inc = sessionsModel(cfg()).filter((x) => x.id.startsWith('cai-')).length;
     db.log({ actor: 'you', event: 'claude.ai chats imported', detail: `${r.count} chats · ${inc} job-relevant` });
     refreshMemory();
