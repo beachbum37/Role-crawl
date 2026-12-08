@@ -38,7 +38,7 @@ journal:
   draft_window_days: 14    # "Draft entries" looks at sessions moved in this window
   draft_max_sessions: 8
 
-task_types: [Communication, Analysis, Decision, Data refresh, Review & selection]
+task_types: [Communication, Analysis, Review & selection, Data refresh, Decision]
 
 # Rules every console turn and journal draft must follow.
 standing_rules:
