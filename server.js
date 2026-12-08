@@ -10,7 +10,7 @@ import { listSessions } from './lib/sessions.js';
 import { buildMemory, writeMemory } from './lib/memory.js';
 import { runClaude, consoleArgs, toClientEvent } from './lib/claude.js';
 import { readMail } from './lib/mail.js';
-import { importExport, loadImported, savePasted, loadPasted } from './lib/claudeai.js';
+import { importExport, loadImported, savePasted, loadPasted, rereadPasted } from './lib/claudeai.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG_DIR = process.env.RELAY_CONFIG_DIR ?? path.join(ROOT, 'config');
@@ -345,7 +345,7 @@ const routes = {
   },
   // Text copied out of claude.ai, saved as a plain file. Replaces the last paste; empty clears it.
   'POST /api/claude-ai/paste': (req, res, body) => {
-    const r = savePasted(body.text, CLAUDE_AI_DIR);
+    const r = savePasted(body.text, CLAUDE_AI_DIR, cfg().projects.map((p) => p.name));
     db.log({ actor: 'you', event: 'claude.ai notes pasted', detail: `${r.chars} characters · ${r.chats} chat links` });
     refreshMemory();
     json(res, 200, { ok: true, ...r });
@@ -395,7 +395,12 @@ const routes = {
 
   'POST /api/commitments': (req, res, b) => ok(res, { id: relay.addCommitment({ title: b.title, project: b.project, type: b.type, person: b.person || null }) }),
   'POST /api/commitments/move': (req, res, b) => ok(res, relay.moveTask(String(b.id), Number(b.dir))),
-  'POST /api/projects': (req, res, b) => { const projects = relay.setProjects(b.projects); refreshMemory(); ok(res, { projects }); },
+  'POST /api/projects': (req, res, b) => {
+    const projects = relay.setProjects(b.projects);
+    rereadPasted(CLAUDE_AI_DIR, projects.map((p) => p.name)); // headings named like a new project now count
+    refreshMemory();
+    ok(res, { projects });
+  },
   'POST /api/commitments/delete': (req, res, b) => ok(res, { deleted: db.deleteCommitment(String(b.id)) }),
   'POST /api/done': (req, res, b) => {
     if (b.kind === 'routine') db.setRoutineDone(String(b.period), String(b.id), !!b.done);
@@ -491,5 +496,6 @@ const port = Number(process.env.PORT ?? cfg().relay.port ?? 4317);
 process.on('unhandledRejection', (e) => logError('background', e));
 server.listen(port, '127.0.0.1', () => {
   console.log(`Relay is running at http://localhost:${port}`);
+  try { rereadPasted(CLAUDE_AI_DIR, cfg().projects.map((p) => p.name)); } catch (e) { logError('re-reading pasted claude.ai notes', e); }
   try { refreshMemory(); } catch (e) { console.warn('Memory digest not built yet:', e.message); }
 });

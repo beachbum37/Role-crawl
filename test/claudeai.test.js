@@ -180,3 +180,20 @@ test('pasted text copied off the page, with no Markdown left: headings and title
     ['Rate plan memo', 'NOW', 'Drafted the rate plan memo.'],
   ]);
 });
+
+test('pasted chats grouped under headings named like your projects: titles verbatim, Other does not override keywords', async () => {
+  const { chatsInText } = await import('../lib/claudeai.js');
+  const { listSessions } = await import('../lib/sessions.js');
+  const text = ['# What I learned about you', '- Works on rate filings', '',
+    '## Marital Neutral', '### CDI_marital status (v2)', 'Compared marital-neutral factors.', '',
+    '## Other', '### **CDI marital status**', 'Checked the CDI marital split.', '',
+    '## BI/PD limit severity', '- **"PD $15k limit — severity"** – Ran the $15k cut.'].join('\n');
+  const chats = chatsInText(text, 'NOW', ['Marital Neutral', 'BI/PD limit severity', 'Other']);
+  assert.deepEqual(chats.map((c) => [c.title, c.topic]), [
+    ['CDI_marital status (v2)', 'Marital Neutral'], ['CDI marital status', 'Other'], ['PD $15k limit — severity', 'BI/PD limit severity']]);
+  const cfg = { relay: {}, claudeHome: '/nonexistent', manualSessions: [], actuarialKeywords: [],
+    projects: [{ name: 'Marital Neutral', keywords: [] }, { name: 'BI/PD limit severity', keywords: [] }, { name: 'Other', keywords: [] }] };
+  const s = listSessions(cfg, { all: true, imported: chats.map((c) => ({ ...c, prompts: c.prompts })) });
+  assert.equal(s.find((x) => x.title === 'CDI marital status').project, 'Marital Neutral'); // filed under Other, sorted by keywords
+  assert.equal(s.find((x) => x.title === 'PD $15k limit — severity').project, 'BI/PD limit severity');
+});
