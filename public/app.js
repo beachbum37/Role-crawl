@@ -515,9 +515,14 @@ $('jweek').addEventListener('click', async () => {
   return copyForMemory(text, week.map((e) => e.id), `Copied ${week.length} ${week.length === 1 ? 'fact' : 'facts'}. Paste into a Claude chat, or bring them in with the memory import skill. They leave the Journal tomorrow.`);
 });
 // The text box grows with what's in it, so a page of drafts is all visible at once.
-function growJournal() { const t = $('jt'); t.style.height = 'auto'; t.style.height = Math.max(72, t.scrollHeight + 4) + 'px'; }
-$('jt').addEventListener('input', growJournal);
+// It starts as one line; Save shows only once there is something to save.
+function growJournal() {
+  const t = $('jt');
+  t.style.height = 'auto'; t.style.height = Math.max(40, t.scrollHeight + 2) + 'px';
+  $('jrow').hidden = !t.value.trim() && !jDrafts;
+}
 let jDrafts = null; // drafted entries waiting in the box: [{day, text, source}]
+$('jt').addEventListener('input', growJournal);
 function setDrafts(list) {
   jDrafts = list && list.length ? list : null;
   $('jclear').hidden = !jDrafts;

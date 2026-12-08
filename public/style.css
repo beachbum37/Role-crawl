@@ -350,3 +350,6 @@ body{padding-bottom:84px}
 .jr .hd{flex-wrap:wrap;gap:8px}
 .jr #jearlier{color:var(--ink);border-color:var(--line)}
 .jr .jweek{align-self:flex-start;margin-top:auto}
+.jr{gap:10px}
+.jr textarea{min-height:40px;padding:8px 12px;font-size:15px;line-height:1.4}
+.jr .crow .btn{min-height:36px;font-size:14px;padding:0 14px}
