@@ -10,7 +10,7 @@ import { listSessions } from './lib/sessions.js';
 import { buildMemory, writeMemory } from './lib/memory.js';
 import { runClaude, consoleArgs, toClientEvent } from './lib/claude.js';
 import { readMail } from './lib/mail.js';
-import { importExport, loadImported } from './lib/claudeai.js';
+import { importExport, loadImported, savePasted, loadPasted } from './lib/claudeai.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG_DIR = process.env.RELAY_CONFIG_DIR ?? path.join(ROOT, 'config');
@@ -54,6 +54,7 @@ function refreshMemory(c = cfg()) {
   const text = buildMemory({
     cfg: c, today: relay.today(c), journal: db.journal(40), sessions: sessionsModel(c), backlog: db.backlog(),
     people: relay.peopleView(), priorities: relay.weekPriorities(), approvals: db.actions(['pending', 'draft_only']),
+    notes: loadPasted(CLAUDE_AI_DIR).text,
   });
   writeMemory(MEMORY_FILE, text);
   return text;
@@ -248,7 +249,7 @@ function json(res, status, obj) {
 }
 const readBody = (req) => new Promise((resolve, reject) => {
   let s = '';
-  req.on('data', (c) => { s += c; if (s.length > 1e6) req.destroy(); });
+  req.on('data', (c) => { s += c; if (s.length > 5e6) req.destroy(); });
   req.on('end', () => { try { resolve(s ? JSON.parse(s) : {}); } catch (e) { reject(e); } });
   req.on('error', reject);
 });
@@ -337,7 +338,17 @@ async function importChats(req, res) {
 }
 
 const routes = {
-  'GET /api/claude-ai': (req, res) => { const x = loadImported(CLAUDE_AI_DIR); json(res, 200, { imported: x.imported, count: x.chats.length }); },
+  'GET /api/claude-ai': (req, res) => {
+    const x = loadImported(CLAUDE_AI_DIR), p = loadPasted(CLAUDE_AI_DIR);
+    json(res, 200, { imported: x.imported, count: x.chats.length, pasted: p.saved, pasted_text: p.text, pasted_chats: p.chats.length });
+  },
+  // Text copied out of claude.ai, saved as a plain file. Replaces the last paste; empty clears it.
+  'POST /api/claude-ai/paste': (req, res, body) => {
+    const r = savePasted(body.text, CLAUDE_AI_DIR);
+    db.log({ actor: 'you', event: 'claude.ai notes pasted', detail: `${r.chars} characters · ${r.chats} chat links` });
+    refreshMemory();
+    json(res, 200, { ok: true, ...r });
+  },
   'GET /api/mail': (req, res) => json(res, 200, mailStatus()),
   'POST /api/mail/check': async (req, res) => json(res, 200, { ...(await checkMail()), status: mailStatus() }),
   'POST /api/mail/not-priority': (req, res, b) => { relay.notPriority(String(b.id)); ok(res); },

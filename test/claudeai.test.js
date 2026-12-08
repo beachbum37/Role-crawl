@@ -120,3 +120,31 @@ test('a table of contents alone: the error carries its own note and any download
     assert.deepEqual(e.links, [{ name: 'conversations-000.zip', url: 'https://example.com/c.zip' }]);
   }
 });
+
+test('pasted text: chat links become sessions, the rest is kept as notes, and the export wins for the same chat', async () => {
+  const { savePasted, loadPasted, chatsInText } = await import('../lib/claudeai.js');
+  const text = [
+    '## Reserving',
+    '- [Q3 IBNR review](https://claude.ai/chat/11111111-2222-3333-4444-555555555555) (2026-10-02)',
+    '  Checked the tail factors against the 2024 study.',
+    '2. Rate plan memo — https://claude.ai/chat/aaaaaaaa-2222-3333-4444-555555555555',
+    '',
+    'Memory: J prefers chain-ladder with Bornhuetter-Ferguson for immature years.',
+  ].join('\n');
+  const chats = chatsInText(text, '2026-12-08T00:00:00Z');
+  assert.deepEqual(chats.map((c) => [c.title, c.created]), [['Q3 IBNR review', '2026-10-02'], ['Rate plan memo', '2026-12-08T00:00:00Z']]);
+  assert.match(chats[0].lastReply, /tail factors/);
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cai-'));
+  assert.deepEqual(savePasted(text, dir), { chats: 2, chars: text.length });
+  assert.match(loadPasted(dir).text, /Bornhuetter-Ferguson/);
+  // A data export with the same chat: its fuller record wins; the other pasted chat stays.
+  importExport(fs.readFileSync(ZIP), dir);
+  const all = loadImported(dir).chats;
+  assert.equal(all.filter((c) => c.uuid === '11111111-2222-3333-4444-555555555555').length, 1);
+  assert.ok(!all.find((c) => c.uuid === '11111111-2222-3333-4444-555555555555').pasted);
+  assert.ok(all.find((c) => c.title === 'Rate plan memo'));
+  // Saving empty text clears the paste.
+  assert.deepEqual(savePasted('  ', dir), { chats: 0, chars: 0 });
+  assert.equal(loadPasted(dir).text, '');
+});

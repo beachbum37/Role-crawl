@@ -41,7 +41,13 @@
     <div id="sessions" class="slist"></div>
     <button type="button" class="more" id="showun" hidden></button>
     <div id="unchecked" class="slist" hidden></div>
-    <div class="cai" id="cai"><button type="button" class="more" id="caib">Import claude.ai chats</button><input type="file" id="caif" accept=".zip,.json,.jsonl" multiple hidden><span class="sub" id="caimsg"></span></div>
+    <div class="cai" id="cai"><button type="button" class="more" id="caib">Import claude.ai chats</button><input type="file" id="caif" accept=".zip,.json,.jsonl,.md,.txt" multiple hidden><span class="sub" id="caimsg"></span>
+      <button type="button" class="more" id="pasteb" aria-expanded="false">Paste from claude.ai</button>
+      <form id="pastef" class="pastef" hidden>
+        <label class="sub" for="pastet">Paste text copied from claude.ai: your memory (Settings › Capabilities › Memory), or a list of chats Claude wrote for you. Lines with a claude.ai chat link become sessions; Ask Relay reads the rest as background.</label>
+        <textarea id="pastet" rows="8" spellcheck="false"></textarea>
+        <div class="row"><button type="submit" class="btn">Save</button><button type="button" class="more" id="pastecopy">Copy a prompt for claude.ai</button><span class="sub" id="pastemsg"></span></div>
+      </form></div>
     <div class="sub">Checked sessions are job-relevant: Ask Relay remembers them. Relay pre-checks actuarial ones; uncheck or check any. Click a session to continue it in Ask Relay.</div>
   </section>
 

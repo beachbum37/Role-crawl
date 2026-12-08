@@ -213,8 +213,10 @@ async function loadSessions() { sessions = await api('/api/sessions'); renderSes
 $('filt').addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (!b) return; filter = b.dataset.f; renderSessions(); });
 $('sq').addEventListener('input', () => renderSessions());
 // claude.ai chats: the data export you download from claude.ai, read here on your PC.
+let caiState = {};
 async function loadCai() {
-  const r = await api('/api/claude-ai');
+  const r = caiState = await api('/api/claude-ai');
+  $('pasteb').textContent = r.pasted ? `Edit pasted claude.ai notes (${r.pasted_chats} chats)` : 'Paste from claude.ai';
   $('caib').textContent = r.imported ? 'Import a newer claude.ai export' : 'Import claude.ai chats';
   $('caimsg').textContent = r.imported ? `${r.count} chats imported ${shortDate(r.imported)}. Re-import now and then to pick up new ones.` : 'Your claude.ai chats live online; import your data export to see them here.';
 }
@@ -222,6 +224,15 @@ $('caib').addEventListener('click', () => $('caif').click());
 $('caif').addEventListener('change', async () => {
   const fs = [...$('caif').files];
   if (!fs.length) return;
+  // A plain text file goes into the paste box, to check before saving.
+  if (fs.every((f) => /\.(md|txt)$/i.test(f.name))) {
+    const text = (await Promise.all(fs.map((f) => f.text()))).join('\n\n');
+    $('caif').value = '';
+    if ($('pastef').hidden) $('pasteb').click();
+    $('pastet').value = text;
+    $('pastemsg').textContent = 'Check the text, then click Save.';
+    return;
+  }
   $('caimsg').textContent = `Reading ${fs.length > 1 ? fs.length + ' files' : fs[0].name}…`;
   try {
     // All files in one body, each with its name and length (see splitUpload in server.js).
@@ -250,6 +261,29 @@ $('caif').addEventListener('change', async () => {
     }
   }
   $('caif').value = '';
+});
+// The simple route: paste text copied from claude.ai; Relay keeps it as a plain file.
+const CAI_PROMPT = 'List every past chat of mine you can find with chat search, newest first, as Markdown: one line per chat with its title as a link to https://claude.ai/chat/<id>, then its date (YYYY-MM-DD), then one sentence on what we worked out. Group them under ## headings by topic. Include links only for chats you actually found.';
+$('pasteb').addEventListener('click', () => {
+  const f = $('pastef'), open = f.hidden;
+  f.hidden = !open;
+  $('pasteb').setAttribute('aria-expanded', String(open));
+  if (open) { $('pastet').value = caiState.pasted_text ?? ''; $('pastemsg').textContent = ''; $('pastet').focus(); }
+});
+$('pastecopy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(CAI_PROMPT); $('pastemsg').textContent = 'Copied. Paste it into a new claude.ai chat, then copy Claude\'s answer back here.'; }
+  catch { $('pastet').value ||= CAI_PROMPT; $('pastemsg').textContent = 'Copy the prompt from the box, then replace it with Claude\'s answer.'; }
+});
+$('pastef').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  if ($('pastet').value.trim() === CAI_PROMPT) { $('pastemsg').textContent = 'That is the prompt. Paste Claude\'s answer here instead.'; return; }
+  $('pastemsg').textContent = 'Saving…';
+  try {
+    const r = await api('/api/claude-ai/paste', { text: $('pastet').value });
+    await loadSessions(); await loadCai();
+    $('pastemsg').textContent = r.chars ? `Saved. ${r.chats} chat${r.chats === 1 ? '' : 's'} added to sessions; Ask Relay now reads the rest.` : 'Cleared.';
+    if (r.chats || !r.chars) { $('pastef').hidden = true; $('pasteb').setAttribute('aria-expanded', 'false'); $('caimsg').textContent = $('pastemsg').textContent; }
+  } catch (e) { $('pastemsg').textContent = 'Not saved: ' + e.message; }
 });
 $('showun').addEventListener('click', () => { showUnchecked = !showUnchecked; renderSessions(); });
 async function onSessionClick(ev) {

@@ -269,6 +269,9 @@ body{padding-bottom:84px}
 .sfind input{width:100%;min-height:36px;border-radius:10px;border:1px solid #3b4a44;background:#1b211f;color:#eef4f1;padding:0 12px;font-size:14px;margin-bottom:8px}
 .sfind input::placeholder{color:#8fa39a}
 .cai{display:flex;flex-direction:column;gap:4px;margin:6px 0}
+.pastef{display:flex;flex-direction:column;gap:6px}
+.pastef textarea{width:100%;box-sizing:border-box;min-height:160px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg);font-size:14px;resize:vertical}
+.pastef .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 
 /* People = the org chart, in the narrow column beside Approvals */
 .ppl .hd{flex-wrap:wrap;gap:8px}
