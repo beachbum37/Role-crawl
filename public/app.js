@@ -481,13 +481,11 @@ const asFact = (text) => {
   t = t.charAt(0).toUpperCase() + t.slice(1);
   return /[.!?]$/.test(t) ? t : t + '.';
 };
-const memoryLine = (e) => `Remember this (from my work journal, ${longDate(e.day)}): ${asFact(e.text)}`;
 function renderJournal() {
   const visible = journalAll.filter((e) => showEarlier || !e.hidden);
   const hidden = journalAll.filter((e) => e.hidden).length;
   $('journal').innerHTML = visible.map((e) => `<div class="je${e.hidden ? ' old' : ''}"><div class="d">${esc(shortDate(e.day))}${e.auto ? '<span class="ag">Auto-generated</span>' : ''}`
-    + `<button type="button" class="jmem${e.saved_at ? ' done' : ''}" data-jmem="${e.id}" title="Copy as a fact to paste into any Claude chat">${e.saved_at ? (e.hidden ? 'In Claude memory · copy again' : 'Copied · clears tomorrow') : 'Copy for Claude memory'}</button>`
-    + `<button type="button" class="x" data-jdel="${e.id}" aria-label="Delete entry" title="Delete" style="border:0;background:transparent;color:var(--mute)">×</button></div><p>${esc(e.text)}</p></div>`).join('')
+    + `<button type="button" class="x" data-jdel="${e.id}" aria-label="Delete entry" title="Delete" style="margin-left:auto;border:0;background:transparent;color:var(--mute)">×</button></div><p>${esc(e.text)}</p></div>`).join('')
     || `<p class="muted" style="margin:0">${hidden ? 'Nothing new today. Earlier entries are in your Claude memory.' : 'No entries yet. Write one, or draft them from your recent sessions.'}</p>`;
   $('jearlier').hidden = !hidden;
   $('jearlier').textContent = showEarlier ? 'Hide earlier entries' : `Show ${hidden} earlier ${hidden === 1 ? 'entry' : 'entries'} already in Claude memory`;
@@ -502,11 +500,6 @@ async function copyForMemory(text, ids, done) {
   flash($('jmsg'), done);
 }
 $('journal').addEventListener('click', async (ev) => {
-  const m = ev.target.closest('[data-jmem]');
-  if (m) {
-    const e = journalAll.find((x) => x.id === Number(m.dataset.jmem));
-    return copyForMemory(memoryLine(e), [e.id], 'Copied. Paste it into any Claude chat; Claude saves it to memory. This entry leaves the Journal tomorrow.');
-  }
   const b = ev.target.closest('[data-jdel]');
   if (!b || !confirm('Delete this entry?')) return;
   await api('/api/journal/delete', { id: Number(b.dataset.jdel) });

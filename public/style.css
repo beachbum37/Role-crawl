@@ -346,8 +346,7 @@ body{padding-bottom:84px}
 
 /* Journal: copy to Claude memory */
 .je .d{display:flex;align-items:center;gap:8px}
-.jmem{margin-left:auto;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:1px 10px;font-size:12px;font-weight:600;white-space:nowrap}
-.jmem.done{color:var(--emd);border-color:transparent}
 .je.old{opacity:.65}
 .jr .hd{flex-wrap:wrap;gap:8px}
 .jr #jearlier{color:var(--ink);border-color:var(--line)}
+.jr .jweek{align-self:flex-start;margin-top:auto}

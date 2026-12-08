@@ -92,7 +92,7 @@
     </section>
 
     <section class="card jr" aria-labelledby="jh">
-      <div class="hd"><h2 id="jh">Journal</h2><button class="btn ghost sm" id="draftj" type="button">Draft from sessions</button><button class="btn ghost sm" id="jweek" type="button" title="Copy the last 7 days of entries as a list of facts for Claude's memory">Copy week for Claude memory</button></div>
+      <div class="hd"><h2 id="jh">Journal</h2><button class="btn ghost sm" id="draftj" type="button">Draft from sessions</button></div>
       <form id="jf" class="col">
         <label for="jt" class="sr">New journal entry</label>
         <textarea id="jt" placeholder="What did you decide or learn today?"></textarea>
@@ -101,6 +101,7 @@
       <div id="jmsg" class="muted" role="status"></div>
       <div id="journal" class="col"></div>
       <button type="button" class="more" id="jearlier" hidden></button>
+      <button class="btn ghost jweek" id="jweek" type="button" title="Copy the last 7 days of entries as a list of facts to paste into Claude; they leave the Journal the next morning">Copy week for Claude memory</button>
     </section>
   </div>
 
