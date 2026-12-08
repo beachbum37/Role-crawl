@@ -47,8 +47,8 @@ async function loadToday() {
   const ab = $('apbadge');
   ab.hidden = !T.pendingApprovals;
   ab.textContent = `${T.pendingApprovals} waiting for your OK`;
-  $('next').innerHTML = T.open.slice(0, 3).map((x) => `<div class="nx"><span class="n" style="color:${col(x.project)}">${x.rank}</span><span class="t">${esc(x.title)}</span><span class="w"><span class="chip" style="background:${col(x.project)};color:#fff">${esc(x.project)}</span> ${esc(x.st.l)}</span></div>`).join('') || '<div class="nx"><span class="t">All clear.</span></div>';
   renderPriorities();
+  renderProjects();
   renderTasks();
   renderReview();
   const sel = $('newp');
@@ -59,10 +59,15 @@ async function loadToday() {
 
 function renderTasks() {
   const all = [...T.open, ...T.done];
-  const openC = T.open.filter((x) => x.kind === 'commitment').map((x) => x.id);
   $('types').innerHTML = T.types.map((ty) => {
     const items = all.filter((x) => x.type === ty);
     if (!items.length) return '';
+    // Arrows move a task past the one above or below it in this box, within its priority group.
+    const box = T.open.filter((x) => x.kind === 'commitment' && x.type === ty);
+    const grp = (x) => x.st.pri ?? -1;
+    const canMove = (x, d) => { const nb = box[box.indexOf(x) + d]; return !!nb && grp(nb) === grp(x); };
+    const moveTip = (x, d) => (canMove(x, d) ? (d < 0 ? 'Move up in your order' : 'Move down in your order')
+      : box[box.indexOf(x) + d] ? "Tasks under this week's priorities stay above the rest" : d < 0 ? 'Already at the top' : 'Already at the bottom');
     return `<div class="ty"><h3>${esc(ty)}<span>${items.filter((x) => x.st.k !== 'done').length} open</span></h3>` + items.map((x) => {
       const done = x.st.k === 'done';
       const isC = x.kind === 'commitment';
@@ -73,7 +78,7 @@ function renderTasks() {
         + `<span class="b">${esc(x.title)}<span class="w">${sub}</span>`
         + (x.source === 'mail' && x.reason ? `<span class="why">✉ ${esc(x.reason)}${x.mail_count > 1 ? ` · ${x.mail_count - 1} more in thread` : ''}${done ? '' : ` <button type="button" class="np" data-np="${esc(x.id)}">Not a priority</button>`}</span>` : '')
         + `${status}</span>`
-        + (isC && !done ? `<span class="ord"><button type="button" data-move="-1" data-id="${esc(x.id)}" aria-label="Move up" title="Move up in your order"${openC[0] === x.id ? ' disabled' : ''}>▲</button><button type="button" data-move="1" data-id="${esc(x.id)}" aria-label="Move down" title="Move down in your order">▼</button></span>` : '')
+        + (isC && !done ? `<span class="ord"><button type="button" data-move="-1" data-id="${esc(x.id)}" aria-label="Move up" title="${moveTip(x, -1)}"${canMove(x, -1) ? '' : ' disabled'}>▲</button><button type="button" data-move="1" data-id="${esc(x.id)}" aria-label="Move down" title="${moveTip(x, 1)}"${canMove(x, 1) ? '' : ' disabled'}>▼</button></span>` : '')
         + (isC || x.custom ? `<button type="button" class="x" data-del="${esc(x.id)}" data-kind="${x.kind}" aria-label="Delete ${esc(x.title)}" title="Delete">×</button>` : '')
         + '</label>';
     }).join('') + '</div>';
@@ -90,7 +95,16 @@ $('types').addEventListener('click', async (ev) => {
   const np = ev.target.closest('[data-np]');
   if (np) { ev.preventDefault(); await api('/api/mail/not-priority', { id: np.dataset.np }); loadMail(); return loadToday(); }
   const mv = ev.target.closest('[data-move]');
-  if (mv) { ev.preventDefault(); await api('/api/commitments/move', { id: mv.dataset.id, dir: Number(mv.dataset.move) }); return loadToday(); }
+  if (mv) {
+    ev.preventDefault();
+    const r = await api('/api/commitments/move', { id: mv.dataset.id, dir: Number(mv.dataset.move) });
+    if (!r.moved && r.reason) toast(r.reason);
+    await loadToday();
+    // Keep the moved task in view and show where it went.
+    const row = document.querySelector(`#types [data-id="${CSS.escape(mv.dataset.id)}"]`)?.closest('.task');
+    if (row && r.moved) { row.classList.add('fresh'); setTimeout(() => row.classList.remove('fresh'), 1500); }
+    return;
+  }
   const b = ev.target.closest('[data-del]');
   if (!b) return;
   ev.preventDefault();
@@ -148,16 +162,22 @@ function renderPriorities() {
   const p = T.priorities;
   const show = T.askPriorities || editingPri;
   $('pri').hidden = !show;
-  $('prichips').innerHTML = p.confirmed && !editingPri
-    ? '<span>This week:</span>' + p.items.map((x, i) => `<span class="pc">${i + 1}. ${esc(x.text)}</span>`).join('') + '<button type="button" id="predit">Change</button>'
-    : '';
+  // The header's big boxes: the priorities you set for the week, with how many open tasks fall under each.
+  const under = (i) => T.open.filter((x) => x.kind === 'commitment' && x.st.pri === i).length;
+  $('prihd').textContent = p.confirmed ? "This week's priorities. Your tasks rank against these." : p.items.length ? "Last week's priorities. Confirm or change them for this week." : 'No priorities set for this week yet.';
+  $('predit').textContent = p.confirmed ? 'Change' : p.items.length ? 'Confirm or change' : 'Set priorities';
+  $('next').style.gridTemplateColumns = `repeat(${Math.max(3, p.items.length)}, minmax(0, 1fr))`;
+  $('next').innerHTML = p.items.length
+    ? p.items.map((x, i) => `<div class="nx${p.confirmed ? '' : ' pend'}"><span class="n"${x.project ? ` style="color:${col(x.project)}"` : ''}>${i + 1}</span><span class="t">${esc(x.text)}</span>`
+      + `<span class="w">${x.project ? `<span class="chip" style="background:${col(x.project)};color:#fff">${esc(x.project)}</span>` : ''}${p.confirmed ? (under(i) ? `${under(i)} open task${under(i) === 1 ? '' : 's'}` : 'No open tasks under it') : 'Not confirmed yet'}</span></div>`).join('')
+    : '<div class="nx empty"><span class="t">Name up to five priorities. Tasks under them rank first all week.</span></div>';
   if (!show) return;
   $('prsub').textContent = p.items.length && !p.confirmed ? "Last week's list is filled in. Keep, change or reorder, then confirm." : 'Name up to five. Tasks under a priority rank first, in this order.';
   $('prcancel').hidden = !p.confirmed;
   const rows = [...p.items, ...Array(5).fill({})].slice(0, 5);
   $('prrows').innerHTML = rows.map((x, i) => `<div class="prow"><span class="n">${i + 1}</span><input name="t${i}" value="${esc(x.text ?? '')}" placeholder="${i === 0 ? 'e.g. Land the PD $15k severity results with Isaac' : 'Priority ' + (i + 1)}" aria-label="Priority ${i + 1}"><select name="p${i}" aria-label="Project for priority ${i + 1}"><option value="">Any project</option>${projOptions(x.project)}</select></div>`).join('');
 }
-$('prichips').addEventListener('click', (ev) => { if (ev.target.id === 'predit') { editingPri = true; renderPriorities(); $('pri').scrollIntoView({ behavior: 'smooth' }); } });
+$('predit').addEventListener('click', () => { editingPri = true; renderPriorities(); $('pri').scrollIntoView({ behavior: 'smooth' }); $('pri').querySelector('input')?.focus({ preventScroll: true }); });
 $('prcancel').addEventListener('click', () => { editingPri = false; renderPriorities(); });
 $('prf').addEventListener('submit', async (ev) => {
   ev.preventDefault();
@@ -167,6 +187,76 @@ $('prf').addEventListener('submit', async (ev) => {
   $('prmsg').textContent = 'Saving…';
   try { await api('/api/priorities', { items }); editingPri = false; $('prmsg').textContent = ''; loadToday(); }
   catch (e) { $('prmsg').textContent = 'Not saved: ' + e.message; }
+});
+
+// ---------- projects: shown in the header, edited in Relay ----------
+let editingProj = null; // the rows being edited, or null
+function renderProjects() {
+  $('projchips').innerHTML = '<span>Projects:</span>' + T.projects.map((p) => `<span class="pj"><i style="background:${p.color}"></i>${esc(p.name)}</span>`).join('')
+    + '<button type="button" class="hbtn" id="pjedit">Edit</button>';
+  $('projed').hidden = !editingProj;
+  if (!editingProj) return;
+  $('pjrows').innerHTML = editingProj.map((p, i) => {
+    const other = p.name === 'Other' && p.was === 'Other';
+    return `<div class="pjrow" data-i="${i}"><input type="color" value="${esc(p.color)}" aria-label="Colour for ${esc(p.name || 'new project')}" data-k="color">`
+      + `<input type="text" value="${esc(p.name)}" placeholder="Project name" aria-label="Project name" data-k="name"${other ? ' readonly title="Other catches everything that fits no project; it stays."' : ''}>`
+      + `<input type="text" class="kw" value="${esc(p.keywords.join(', '))}" placeholder="${other ? 'Everything that fits no other project' : 'Keywords, separated by commas'}" aria-label="Keywords for ${esc(p.name || 'new project')}" data-k="keywords"${other ? ' disabled' : ''}>`
+      + `<span class="pjo"><button type="button" data-pjmove="-1" aria-label="Move up"${i === 0 ? ' disabled' : ''}>▲</button><button type="button" data-pjmove="1" aria-label="Move down"${i === editingProj.length - 1 ? ' disabled' : ''}>▼</button></span>`
+      + (other ? '<span class="fixed">Stays</span>' : `<button type="button" data-pjdel aria-label="Remove ${esc(p.name)}" title="Remove. Its tasks move to Other.">×</button>`)
+      + '</div>';
+  }).join('');
+}
+const readProjRows = () => { // keep what was typed before re-rendering
+  document.querySelectorAll('#pjrows .pjrow').forEach((row) => {
+    const p = editingProj[Number(row.dataset.i)];
+    for (const el of row.querySelectorAll('[data-k]')) p[el.dataset.k] = el.dataset.k === 'keywords' ? el.value.split(',').map((x) => x.trim()).filter(Boolean) : el.value;
+  });
+};
+$('projchips').addEventListener('click', (ev) => {
+  if (ev.target.id !== 'pjedit') return;
+  editingProj = T.projects.map((p) => ({ name: p.name, color: p.color, keywords: [...(p.keywords ?? [])], was: p.name }));
+  $('pjmsg').textContent = '';
+  renderProjects();
+  $('projed').scrollIntoView({ behavior: 'smooth' });
+});
+$('pjadd').addEventListener('click', () => {
+  readProjRows();
+  const palette = ['#2f6fdf', '#7b4bd8', '#0e8f8f', '#c2410c', '#be185d', '#4d7c0f', '#a16207'];
+  const at = Math.max(0, editingProj.findIndex((p) => p.was === 'Other'));
+  editingProj.splice(at === -1 ? editingProj.length : at, 0, { name: '', color: palette[editingProj.length % palette.length], keywords: [], was: null });
+  renderProjects();
+  $('pjrows').querySelectorAll('.pjrow')[at]?.querySelector('[data-k=name]')?.focus();
+});
+$('pjrows').addEventListener('click', (ev) => {
+  const row = ev.target.closest('.pjrow');
+  if (!row) return;
+  const i = Number(row.dataset.i);
+  if (ev.target.closest('[data-pjdel]')) {
+    readProjRows();
+    const p = editingProj[i];
+    if (p.was && !confirm(`Remove ${p.was}? Its tasks move to Other.`)) return;
+    editingProj.splice(i, 1); renderProjects();
+  }
+  const mv = ev.target.closest('[data-pjmove]');
+  if (mv) {
+    readProjRows();
+    const j = i + Number(mv.dataset.pjmove);
+    [editingProj[i], editingProj[j]] = [editingProj[j], editingProj[i]];
+    renderProjects();
+  }
+});
+$('pjcancel').addEventListener('click', () => { editingProj = null; renderProjects(); });
+$('pjf').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  readProjRows();
+  const list = editingProj.filter((p) => p.name.trim());
+  $('pjmsg').textContent = 'Saving…';
+  try {
+    await api('/api/projects', { projects: list });
+    editingProj = null; $('pjmsg').textContent = '';
+    $('newp').innerHTML = ''; // the Add task menu rebuilds from the new list
+    await loadToday(); loadSessions(); loadMail();
+  } catch (e) { $('pjmsg').textContent = 'Not saved: ' + e.message; }
 });
 
 // ---------- projects at review (from routines config) ----------

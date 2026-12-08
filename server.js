@@ -380,7 +380,8 @@ const routes = {
   'GET /api/memory': (req, res) => { res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end(refreshMemory()); },
 
   'POST /api/commitments': (req, res, b) => ok(res, { id: relay.addCommitment({ title: b.title, project: b.project, type: b.type, person: b.person || null }) }),
-  'POST /api/commitments/move': (req, res, b) => ok(res, { moved: db.moveCommitment(String(b.id), Number(b.dir)) }),
+  'POST /api/commitments/move': (req, res, b) => ok(res, relay.moveTask(String(b.id), Number(b.dir))),
+  'POST /api/projects': (req, res, b) => { const projects = relay.setProjects(b.projects); refreshMemory(); ok(res, { projects }); },
   'POST /api/commitments/delete': (req, res, b) => ok(res, { deleted: db.deleteCommitment(String(b.id)) }),
   'POST /api/done': (req, res, b) => {
     if (b.kind === 'routine') db.setRoutineDone(String(b.period), String(b.id), !!b.done);

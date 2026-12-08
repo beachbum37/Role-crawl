@@ -16,16 +16,24 @@
       <h1 id="headline">Your day, ranked.</h1>
       <div class="bd" id="bdbar" aria-label="Business days this month"></div>
       <div class="hol" id="hol"></div>
-      <div class="prichips" id="prichips"></div>
+      <div class="projchips" id="projchips" aria-label="Projects"></div>
     </div>
     <div>
-      <div class="day nexthd"><span>Next up. Scheduled work jumps ahead when it's close to due.</span><a href="#appr" class="apbadge" id="apbadge" hidden></a></div>
+      <div class="day nexthd"><span id="prihd">This week's priorities. Your tasks rank against these.</span><button type="button" class="hbtn" id="predit">Change</button><a href="#appr" class="apbadge" id="apbadge" hidden></a></div>
       <div class="next" id="next"></div>
     </div>
   </div>
 </header>
 
 <main class="grid">
+  <section class="card pri" id="projed" aria-labelledby="pjh" hidden>
+    <div class="hd"><h2 id="pjh">Edit projects</h2><span class="muted">Order sets the order of lists and menus. Keywords file sessions and mail under a project.</span></div>
+    <form id="pjf" class="col">
+      <div id="pjrows" class="col"></div>
+      <div class="crow"><button class="btn ghost" type="button" id="pjadd">Add a project</button></div>
+      <div class="crow"><button class="btn" type="submit">Save projects</button><button class="btn ghost" type="button" id="pjcancel">Cancel</button><span class="fmsg" id="pjmsg" role="status"></span></div>
+    </form>
+  </section>
   <section class="card pri" id="pri" aria-labelledby="prh" hidden>
     <div class="hd"><h2 id="prh">Confirm this week's priorities</h2><span class="muted" id="prsub">Your list ranks against these all week.</span></div>
     <form id="prf" class="col">

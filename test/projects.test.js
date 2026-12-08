@@ -1,0 +1,47 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRelay } from '../lib/relay.js';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const fresh = () => createRelay({ configDir: path.join(ROOT, 'config'), dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'relay-')), now: () => new Date('2026-12-08T10:00:00') });
+
+test('projects edited in Relay: add, rename (tasks follow), remove (tasks go to Other), Other always stays', () => {
+  const r = fresh();
+  const start = r.cfg().projects;
+  const id = r.addCommitment({ title: 'Draft the standard market memo', project: 'Standard market strategy', type: 'Analysis' });
+  const edited = start.filter((p) => p.name !== 'Other' && p.name !== 'Bottom-line forecast').map((p) => ({ ...p, was: p.name }));
+  edited.find((p) => p.name === 'Standard market strategy').name = 'Standard market';
+  edited.push({ name: 'Reserving', color: '#2f6fdf', keywords: 'IBNR, reserve, tail factor', was: null });
+  r.setProjects(edited);
+  const names = r.cfg().projects.map((p) => p.name);
+  assert.deepEqual(names.slice(-2), ['Reserving', 'Other']);
+  assert.ok(!names.includes('Bottom-line forecast'));
+  assert.equal(r.db.commitment(id).project, 'Standard market');
+  assert.deepEqual(r.cfg().projects.find((p) => p.name === 'Reserving').keywords, ['IBNR', 'reserve', 'tail factor']);
+  // Scheduled routines in the config follow too: none points at a project that no longer exists.
+  assert.ok(r.cfg().routines.every((x) => !x.project || names.includes(x.project)));
+  assert.throws(() => r.setProjects([]), /at least one/);
+});
+
+test('task arrows move a task past its neighbour in the same box and priority group', () => {
+  const r = fresh();
+  const a = r.addCommitment({ title: 'First memo', project: 'Other', type: 'Communication' });
+  r.addCommitment({ title: 'An analysis in between', project: 'Other', type: 'Analysis' });
+  const b = r.addCommitment({ title: 'Second memo', project: 'Other', type: 'Communication' });
+  const order = () => r.today().open.filter((x) => x.kind === 'commitment' && x.type === 'Communication').map((x) => x.id);
+  const before = order();
+  assert.ok(before.indexOf(a) < before.indexOf(b));
+  // b moves up past whatever sits just above it in the Communication box
+  const above = before[before.indexOf(b) - 1];
+  const res = r.moveTask(b, -1);
+  if (r.today().open.find((x) => x.id === above).st.pri === r.today().open.find((x) => x.id === b).st.pri) {
+    assert.equal(res.moved, 1);
+    const after = order();
+    assert.ok(after.indexOf(b) < after.indexOf(above));
+  } else assert.match(res.reason, /priorities/);
+  assert.match(r.moveTask(order()[0], -1).reason ?? '', /top|priorities/);
+});
