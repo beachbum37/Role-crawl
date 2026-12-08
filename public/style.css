@@ -331,3 +331,10 @@ body{padding-bottom:84px}
 
 .greyb{background:#3a4440;color:#eef4f1;border:0;border-radius:10px;min-height:36px;padding:0 12px;font-weight:600;font-size:13px}
 .greyb:hover{background:#4a5651}
+
+/* People: no room for empty status lines, tighter spacing */
+.ppl{gap:8px;padding-bottom:14px}
+.ppl > :empty, .ppl .orgwrap > :empty{display:none}
+.ppl .osub{margin:-2px 0 2px}
+.org.collapsed .orgwrap{gap:8px}
+.org.collapsed .oquick{margin-top:2px}
