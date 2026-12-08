@@ -1,32 +1,4 @@
-# Threads from claude.ai chats, which don't exist in ~/.claude. They show in the
-# sessions panel and feed the console's memory. Dates are when each last moved.
-# Optional: url: the chat's claude.ai link, for an "Open in Claude" button.
-sessions:
-  - project: BI/PD limit severity
-    title: BI and PD severity at 30/60 and higher limits
-    summary: Extending to PD liability, $15k limit first; Snapsheet and legacy CMS. Position - keep higher limits out of Savings so limits stay a defensible basis for program assignment.
-    date: "2026-12-03"
-  - project: Other
-    title: Kalman rate adequacy
-    summary: Excel demo of true new-business loss ratio over time; sell it with a backtest against rolling 12.
-    date: "2026-12-01"
-  - project: Standard market strategy
-    title: Standard program via an existing program
-    summary: Argue for a separate product, routed into the program through eligibility, with as much separation as possible.
-    date: "2026-11-05"
-  - project: Other
-    title: Rate plan bake-off
-    summary: 3-year Current vs Proposed income statement.
-    date: "2026-10-02"
-  - project: Monthly cycle
-    title: AI ratemaking department
-    summary: Data Mason and Loss Development agents on the monthly calendar.
-    date: "2026-09-09"
-  - project: BI/PD limit severity
-    title: CA competitor BI trend (Exhibit 8)
-    summary: Six carriers, quarterly severity by tab.
-    date: "2026-09-08"
-  - project: Bottom-line forecast
-    title: Completing the square
-    summary: Disposal-rate frequency; severity placeholder; resets to booked each close.
-    date: "2026-08-27"
+# claude.ai threads you want listed by hand. Usually not needed: import your claude.ai export, or
+# use Paste from claude.ai, and your chats come in under the titles Claude gave them.
+# Each entry: title (as in Claude), project, summary, date ("YYYY-MM-DD"), optional url: the chat's link.
+sessions: []

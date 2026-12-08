@@ -197,3 +197,25 @@ test('pasted chats grouped under headings named like your projects: titles verba
   assert.equal(s.find((x) => x.title === 'CDI marital status').project, 'Marital Neutral'); // filed under Other, sorted by keywords
   assert.equal(s.find((x) => x.title === 'PD $15k limit — severity').project, 'BI/PD limit severity');
 });
+
+test('the memory paste layout: topic headings about a project, each conversation a ### with notes under it', async () => {
+  const { chatsInText, projectFor } = await import('../lib/claudeai.js');
+  const { listSessions } = await import('../lib/sessions.js');
+  assert.equal(projectFor('Monthly indication cycle', ['Monthly cycle', 'Other']), 'Monthly cycle');
+  assert.equal(projectFor('Other topics', ['Other']), null);
+  const text = ['# What I learned about you', '', '## Work context', '- Director of Analytics', '',
+    '## Monthly indication cycle', '', '### Cohort indication',
+    'Replacing rolling-12 rate adequacy with a Kalman filter/smoother on written-policy-month ultimate LRs for Advantage and Savings.', '',
+    '- The estimate borrows from neighboring cohorts on both sides instead of using a traditional complement.',
+    '- Plan: win the boss over with a backtest against rolling-12.',
+    '- **Retention:** about 60% on annual policies, about 40% on semiannual.', '',
+    '### Triangle stability review', 'Checked the incurred triangles.', '',
+    '## BI/PD limit severity', '- BI is written unprofitably and is about 1/3 of premium.'].join('\n');
+  const names = ['BI/PD limit severity', 'Monthly cycle', 'Other'];
+  const chats = chatsInText(text, 'NOW', names);
+  assert.deepEqual(chats.map((c) => c.title), ['Cohort indication', 'Triangle stability review']); // facts under a project heading are not sessions
+  assert.match(chats[0].lastReply, /Kalman filter.*backtest against rolling-12.*Retention/);
+  const cfg = { relay: {}, claudeHome: '/nonexistent', manualSessions: [], actuarialKeywords: [], projects: names.map((name) => ({ name, keywords: [] })) };
+  const s = listSessions(cfg, { all: true, imported: chats });
+  assert.equal(s.find((x) => x.title === 'Cohort indication').project, 'Monthly cycle');
+});
