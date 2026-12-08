@@ -365,6 +365,14 @@ $('caif').addEventListener('change', async () => {
 });
 // The simple route: paste text copied from claude.ai; Relay keeps it as a plain file.
 const CAI_PROMPT = "Write out everything you remember about me from memory, as plain Markdown under headings by topic. I'm only interested in work-related sessions. Summarize each conversation and list the title. Put the conversations under a heading called ## Conversations, each as ### followed by its title, then the date (YYYY-MM-DD) if you know it, then its summary.";
+// The prompt to paste into claude.ai; its answer goes in the paste box below.
+const IMPORT_PROMPT = "Write out everything you learned about me over the last week, as plain Markdown under headings . I'd also like a summary of all sessions over the last week, categorized by category as shown above. summarize each conversation and list the exact title in use in Claude";
+$('promptb').addEventListener('click', async () => {
+  const b = $('promptb');
+  try { await navigator.clipboard.writeText(IMPORT_PROMPT); b.textContent = 'Copied. Paste it into a new claude.ai chat'; }
+  catch { b.textContent = 'Could not copy. Allow clipboard access and try again'; }
+  setTimeout(() => { b.textContent = 'Prompt for importing claude.ai notes'; }, 4000);
+});
 $('pasteb').addEventListener('click', () => {
   const f = $('pastef'), open = f.hidden;
   f.hidden = !open;

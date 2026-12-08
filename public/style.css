@@ -328,3 +328,6 @@ body{padding-bottom:84px}
 .shead .chk{white-space:nowrap;flex:none}.shead .chk input{flex:none}
 .shead>span{white-space:nowrap}
 .sproj option{color:#101312;background:#fff}
+
+.greyb{background:#3a4440;color:#eef4f1;border:0;border-radius:10px;min-height:36px;padding:0 12px;font-weight:600;font-size:13px}
+.greyb:hover{background:#4a5651}
