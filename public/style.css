@@ -290,3 +290,11 @@ body{padding-bottom:84px}
 .pdet .sg{border:1px dashed var(--mus);color:var(--mus);background:transparent;border-radius:8px;padding:2px 8px;font-size:12px;align-self:flex-start}
 .ppl .osum{font-size:14px}
 .ppl .oquick{max-width:none}
+/* Side by side: Chat sessions ends where Journal ends (like Automation ideas). It takes the
+   row's height instead of setting it, and its lists scroll inside. */
+@media(min-width:1001px){
+  .sess{align-self:stretch;contain:size;display:flex;flex-direction:column;overflow-y:auto}
+  .sess>*{flex:none}
+  .sess>.slist{flex:1 1 0;min-height:140px;max-height:none}
+  .sess>#unchecked{flex:1 1 0}
+}
