@@ -87,8 +87,22 @@ test('an export split over several .zip files: all of them together import; one 
   const two = makeZip({ 'data/chats-2.json': JSON.stringify([chat('b2', 'Experience study')]) });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cai-'));
   assert.equal(importExport([one, two], dir).count, 2);
-  assert.throws(() => importExport(one, dir), /split into 2 data files and Relay found 1.*Missing: chats-2\.json/);
-  assert.throws(() => importExport(Buffer.from(manifest(['data/chats-1.json'])), dir), /not conversations\.json on its own/);
+  assert.deepEqual(importExport(one, dir), { count: 1, missing: ['chats-2.json'] }); // imports what it has, says what is missing
+  assert.throws(() => importExport(Buffer.from(manifest(['data/chats-1.json'])), dir), /Your chats are in chats-1\.json, which Relay didn't get/);
   // the earlier import is still there after a failed one
-  assert.equal(loadImported(dir).chats.length, 2);
+  assert.equal(loadImported(dir).chats.length, 1);
+});
+
+test('the claude.ai layout: conversations.json lists .zip files beside it; only the chat ones are needed', () => {
+  const toc = manifest(['light_metadata-000.zip', 'projects-000.zip', 'memories-000.zip', 'conversations-000.zip', 'frames-000.zip']);
+  const convZip = makeZip({ 'conversations-000.jsonl': [chat('c1', 'Reserve review'), chat('c2', 'IBNR check')].map((c) => JSON.stringify(c)).join('\n') });
+  const projZip = makeZip({ 'projects-000.jsonl': JSON.stringify({ uuid: 'p1', name: 'Pricing', docs: [] }) });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cai-'));
+  // conversations.json and the .zip files picked together (projects etc. not needed)
+  const picked = [{ name: 'conversations.json', buf: Buffer.from(toc) }, { name: 'conversations-000.zip', buf: convZip }, { name: 'projects-000.zip', buf: projZip }];
+  assert.deepEqual(importExport(picked, dir), { count: 2 });
+  // the one .zip claude.ai gave, with the others nested inside it
+  assert.equal(importExport(makeZip({ 'conversations.json': toc, 'conversations-000.zip': convZip }), dir).count, 2);
+  // conversations.json on its own names the file that holds the chats
+  assert.throws(() => importExport([{ name: 'conversations.json', buf: Buffer.from(toc) }], dir), /Your chats are in conversations-000\.zip, which Relay didn't get/);
 });

@@ -224,16 +224,22 @@ $('caif').addEventListener('change', async () => {
   if (!fs.length) return;
   $('caimsg').textContent = `Reading ${fs.length > 1 ? fs.length + ' files' : fs[0].name}…`;
   try {
-    // One file goes as-is; several go in one body, each after its length (see splitUpload in server.js).
-    const body = fs.length === 1 ? fs[0] : new Blob(['RELAYFILES1', ...fs.flatMap((f) => {
-      const n = new DataView(new ArrayBuffer(8)); n.setBigUint64(0, BigInt(f.size), true);
-      return [n.buffer, f];
+    // All files in one body, each with its name and length (see splitUpload in server.js).
+    const enc = new TextEncoder();
+    const body = new Blob(['RELAYFILES2', ...fs.flatMap((f) => {
+      const name = enc.encode(f.name);
+      const h = new DataView(new ArrayBuffer(2 + name.length + 8));
+      h.setUint16(0, name.length, true);
+      new Uint8Array(h.buffer, 2, name.length).set(name);
+      h.setBigUint64(2 + name.length, BigInt(f.size), true);
+      return [h.buffer, f];
     })]);
     const r = await fetch('/api/claude-ai/import', { method: 'POST', headers: { 'X-Relay': '1', 'Content-Type': 'application/octet-stream' }, body });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || r.statusText);
     await loadSessions(); await loadCai();
-    $('caimsg').textContent = `Imported ${j.count} chats; ${j.included} look job-relevant and are checked. Search above to find any of them.`;
+    $('caimsg').textContent = `Imported ${j.count} chats; ${j.included} look job-relevant and are checked. Search above to find any of them.`
+      + (j.missing?.length ? ` Not included: ${j.missing.join(', ')}. Pick those files too next time to add their chats.` : '');
   } catch (e) { $('caimsg').textContent = 'Not imported: ' + e.message; }
   $('caif').value = '';
 });

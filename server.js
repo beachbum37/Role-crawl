@@ -299,17 +299,20 @@ setInterval(() => {
 }, 60_000).unref();
 
 /**
- * Several files sent in one body: "RELAYFILES1", then for each file an 8-byte length
- * (little-endian) and its bytes. Anything else is one file sent as-is.
+ * The files sent in one body: "RELAYFILES2", then for each file a 2-byte name length, the
+ * name (UTF-8), an 8-byte length (little-endian) and its bytes. Anything else is one file sent as-is.
  */
 function splitUpload(buf) {
-  const MAGIC = 'RELAYFILES1';
+  const MAGIC = 'RELAYFILES2';
   if (buf.toString('latin1', 0, MAGIC.length) !== MAGIC) return [buf];
   const out = [];
   for (let off = MAGIC.length; off < buf.length;) {
-    const n = Number(buf.readBigUInt64LE(off));
-    out.push(buf.subarray(off + 8, off + 8 + n));
-    off += 8 + n;
+    const nl = buf.readUInt16LE(off);
+    const name = buf.toString('utf8', off + 2, off + 2 + nl);
+    const n = Number(buf.readBigUInt64LE(off + 2 + nl));
+    const start = off + 10 + nl;
+    out.push({ name, buf: buf.subarray(start, start + n) });
+    off = start + n;
   }
   return out;
 }
@@ -329,7 +332,7 @@ async function importChats(req, res) {
     const inc = sessionsModel(cfg()).filter((x) => x.id.startsWith('cai-')).length;
     db.log({ actor: 'you', event: 'claude.ai chats imported', detail: `${r.count} chats · ${inc} job-relevant` });
     refreshMemory();
-    json(res, 200, { ok: true, count: r.count, included: inc });
+    json(res, 200, { ok: true, count: r.count, included: inc, missing: r.missing ?? [] });
   } catch (e) { logError('POST /api/claude-ai/import', e); json(res, 400, { error: e.message }); }
 }
 
