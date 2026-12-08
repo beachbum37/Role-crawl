@@ -66,3 +66,12 @@ test('sessions use your project list: a project name counts as a keyword, and a 
   const chat = { uuid: 'note-1', title: 'Factor review', topic: 'marital neutral', prompts: ['Factor review'], lastReply: '', created: '2026-12-01', updated: '2026-12-01', pasted: true };
   assert.equal(listSessions(cfg, { all: true, imported: [chat] }).find((s) => s.id === 'cai-note-1').project, 'Marital Neutral');
 });
+
+test('a distinctive word of a project name files a session; generic words do not', async () => {
+  const { classify } = await import('../lib/sessions.js');
+  const projects = [{ name: 'Marital Neutral', keywords: [] }, { name: 'Monthly cycle', keywords: ['triangle'] }, { name: 'Other', keywords: [] }];
+  assert.equal(classify('CDI marital status', projects, [])?.project, 'Marital Neutral');
+  assert.equal(classify('Monthly budget check', projects, []), null);
+  // a real keyword outweighs a name word
+  assert.equal(classify('marital split in the triangle', [{ name: 'Marital Neutral', keywords: [] }, { name: 'Monthly cycle', keywords: ['triangle', 'loss triangle'] }], [])?.project, 'Monthly cycle');
+});
