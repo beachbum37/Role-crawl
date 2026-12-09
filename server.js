@@ -338,6 +338,28 @@ async function importChats(req, res) {
   } catch (e) { logError('POST /api/claude-ai/import', e); json(res, 400, { error: e.message, links: e.links ?? [] }); }
 }
 
+/**
+ * Saving a journal entry also notes the tasks you checked off since the last save, as one
+ * journal entry ("Checked off: …"). It travels to Claude with the week's facts and feeds Ask Relay.
+ * The first time, it looks back to the start of today. Returns how many it noted.
+ */
+function noteCheckedOff() {
+  const now = new Date().toISOString();
+  const since = db.meta('journal_done_through') ?? new Date(todayKey() + 'T00:00:00').toISOString();
+  db.setMeta('journal_done_through', now);
+  const done = db.doneSince(since);
+  if (!done.length) return 0;
+  const routines = new Map(relay.allRoutines().map((r) => [r.id, r]));
+  const names = done.map((d) => {
+    if (d.kind === 'commitment') return `${d.title}${d.project && d.project !== 'Other' ? ` (${d.project})` : ''}`;
+    const r = routines.get(d.id);
+    return r ? `${r.title}${r.project ? ` (${r.project}, ${d.period})` : ''}` : null;
+  }).filter(Boolean);
+  if (!names.length) return 0;
+  db.addJournal({ day: todayKey(), text: `Checked off: ${names.join('; ')}.`, auto: true, source: 'done:' + now });
+  return names.length;
+}
+
 const routes = {
   'GET /api/claude-ai': (req, res) => {
     const x = loadImported(CLAUDE_AI_DIR), p = loadPasted(CLAUDE_AI_DIR);
@@ -437,12 +459,12 @@ const routes = {
       const list = b.entries.map((e) => ({ text: String(e.text ?? '').trim(), day: /^\d{4}-\d{2}-\d{2}$/.test(e.day ?? '') ? e.day : todayKey(), source: e.source ? String(e.source) : null })).filter((e) => e.text);
       if (!list.length) return json(res, 400, { error: 'Write something first.' });
       for (const e of list) db.addJournal({ ...e, auto: !!e.source });
-      return ok(res, { added: list.length });
+      return ok(res, { added: list.length, checked: noteCheckedOff() });
     }
     const text = String(b.text ?? '').trim();
     if (!text) return json(res, 400, { error: 'Write something first.' });
     db.addJournal({ day: todayKey(), text });
-    ok(res, { added: 1 });
+    ok(res, { added: 1, checked: noteCheckedOff() });
   },
   'POST /api/journal/delete': (req, res, b) => ok(res, { deleted: db.deleteJournal(Number(b.id)) }),
   'POST /api/journal/draft': async (req, res) => json(res, 200, await draftJournal()),

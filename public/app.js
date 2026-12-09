@@ -529,6 +529,7 @@ function setDrafts(list) {
   $('jsave').textContent = jDrafts ? `Save ${jDrafts.length} ${jDrafts.length === 1 ? 'entry' : 'entries'}` : 'Save entry';
 }
 $('jclear').addEventListener('click', () => { $('jt').value = ''; setDrafts(null); growJournal(); flash($('jmsg'), ''); });
+const checkedNote = (n) => (n ? ` Also noted ${n} checked-off ${n === 1 ? 'task' : 'tasks'} for Claude.` : '');
 $('jf').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const text = $('jt').value.trim();
@@ -539,8 +540,8 @@ $('jf').addEventListener('submit', async (ev) => {
       const paras = text.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
       const entries = paras.map((t, i) => ({ text: t.replace(/^\d{4}-\d{2}-\d{2} · /, ''), day: jDrafts[i]?.day, source: jDrafts[i]?.source }));
       const r = await api('/api/journal', { entries });
-      flash($('jmsg'), `Saved ${r.added} ${r.added === 1 ? 'entry' : 'entries'}.`);
-    } else { await api('/api/journal', { text }); flash($('jmsg'), 'Saved.'); }
+      flash($('jmsg'), `Saved ${r.added} ${r.added === 1 ? 'entry' : 'entries'}.${checkedNote(r.checked)}`);
+    } else { const r = await api('/api/journal', { text }); flash($('jmsg'), 'Saved.' + checkedNote(r.checked)); }
   } catch (e) { flash($('jmsg'), 'Not saved: ' + e.message); return; }
   $('jt').value = ''; setDrafts(null); growJournal();
   loadJournal();
