@@ -361,3 +361,24 @@ body{padding-bottom:84px}
 .phoned .code{font-size:40px;font-weight:800;letter-spacing:.25em}
 .phoned code{font-size:15px;font-weight:600;word-break:break-all}
 .phoned ol{margin:0;padding-left:20px}
+
+/* meetings */
+.meet{position:relative;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.meet .m{padding-right:22px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:13px;color:var(--mute)}
+.meet .m .chip{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meet .m time,.meet .m .when{white-space:nowrap}
+.meet .x{position:absolute;top:8px;right:10px;border:0;background:none;font-size:18px;line-height:1;color:var(--mute);cursor:pointer}
+.meet h3{font-size:16px;font-weight:700}
+.meet .msum{margin:0;font-size:15px;line-height:1.45}
+.meet .mwait{margin:0}
+.meet .lnk{border:0;background:none;padding:0;color:var(--emd);text-decoration:underline;cursor:pointer;font-size:inherit}
+.mspk{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;font-size:13px}
+.mspk select{max-width:none}
+.mspk label{display:flex;align-items:center;gap:6px;font-weight:600;white-space:nowrap}
+.meet select{font-size:13px;padding:3px 6px;border:1px solid var(--line);border-radius:6px;background:var(--panel);max-width:190px}
+.mitems{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.mitems li{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:2px 8px;font-size:14px}
+.mitems li select{grid-column:2;justify-self:start;font-size:12px;padding:1px 4px;color:var(--mute)}
+.mitems li input{margin-top:3px}
+.mitems li.done .t{text-decoration:line-through;color:var(--mute)}
+.meets .err{color:var(--pk);margin:0;font-size:14px}

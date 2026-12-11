@@ -689,6 +689,8 @@ function personDetail(p) {
     `<span class="w">${esc([p.role, p.relationship].filter(Boolean).join(' · ') || 'No title yet')}</span>`,
     p.style ? `<span class="w">Style: ${esc(p.style)}</span>` : '',
     p.open?.length ? `<span>Open: ${p.open.map(esc).join(' · ')}</span>` : '',
+    p.owes?.length ? `<span>Owes from meetings: ${p.owes.map(esc).join(' · ')}</span>` : '',
+    p.led?.length ? `<span class="w">Led: ${p.led.map((m) => `${esc(m.subject)} (${esc(shortDate(m.start))})`).join(' · ')}</span>` : '',
     p.drafts ? `<span class="w">${p.drafts} draft${p.drafts > 1 ? 's' : ''} in Approvals</span>` : '',
     DIRNOTE[p.direction] ? `<span class="w">${DIRNOTE[p.direction]}</span>` : '',
     p.suggested_group ? `<button type="button" class="sg" data-sg="${p.id}" data-g="${esc(p.suggested_group)}">Set trust group to ${esc(p.suggested_label)}?</button>` : '',
@@ -954,12 +956,13 @@ $('newthread').addEventListener('click', () => setThread(null));
 async function refreshAll() {
   await loadToday();
   await Promise.all([loadSessions(), loadIdeas(), loadJournal(), loadApprovals(), loadPeople(), loadMail(), loadCai()]);
+  await loadMeetings();
 }
 refreshAll().catch((e) => { $('headline').textContent = 'Relay server not reachable.'; console.error(e); });
 let lastDay = new Date().toDateString();
 setInterval(() => {
   const d = new Date().toDateString();
-  if (d !== lastDay) { lastDay = d; refreshAll(); } else { loadToday(); loadApprovals(); loadMail(); }
+  if (d !== lastDay) { lastDay = d; refreshAll(); } else { loadToday(); loadApprovals(); loadMail(); loadMeetings(); }
 }, 5 * 60 * 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshAll(); });
 
@@ -990,3 +993,66 @@ async function renderPhone() {
 }
 $('phoneb').addEventListener('click', async () => { $('phoned').showModal(); await renderPhone(); });
 $('phclose').addEventListener('click', () => $('phoned').close());
+
+// ---------- meetings: calendar + Otter transcript -> summary, primary speaker, action items ----------
+let M = { status: { enabled: false }, meetings: [] };
+const whoOpts = (sel, none) => `<option value=""${sel == null ? ' selected' : ''}>${none}</option><option value="me"${sel === 'me' ? ' selected' : ''}>You</option>`
+  + people.filter((p) => !p.isMe).slice().sort((a, b) => a.name.localeCompare(b.name)).map((p) => `<option value="${p.id}"${sel === p.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
+const meetTime = (m) => {
+  const s = new Date(m.start), e = new Date(m.end);
+  const t = (d) => d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  return `${s.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} · ${t(s)}–${t(e)}`;
+};
+function meetingCard(m) {
+  const body = m.status === 'ready' ? `<p class="msum">${esc(m.summary || 'Otter had no summary for this one.')}</p>`
+    : m.status === 'waiting' ? `<p class="muted mwait">Waiting for the Otter transcript…${m.reason ? ' (' + esc(m.reason) + ')' : ''}</p>`
+    : `<p class="muted mwait">No Otter transcript found${m.reason ? ': ' + esc(m.reason) : ''}. <button type="button" class="lnk" data-mretry="${esc(m.id)}">Look again</button></p>`;
+  const otter = m.otter_speaker && m.speaker_name !== m.otter_speaker ? `<span class="muted">Otter: ${esc(m.otter_speaker)}</span>` : '';
+  const items = m.items.length ? `<ul class="mitems">${m.items.map((i) => `<li${i.done ? ' class="done"' : ''}>
+      <input type="checkbox" data-mdone="${i.id}"${i.done ? ' checked' : ''} aria-label="Done: ${esc(i.text)}">
+      <span class="t">${esc(i.text)}</span>
+      <select data-mown="${i.id}" aria-label="Owner of: ${esc(i.text)}">${whoOpts(i.owner, i.owner_name && i.owner !== 'me' && i.owner == null ? 'Owner: ' + i.owner_name + ' (no card)' : 'No owner')}</select></li>`).join('')}</ul>`
+    : m.status === 'ready' ? '<p class="muted" style="margin:0">No action items.</p>' : '';
+  return `<article class="meet">
+    <div class="m"><span class="chip" style="background:${col(m.project)};color:#fff">${esc(m.project)}</span><span class="when">${esc(meetTime(m))}</span><button type="button" class="x" data-mhide="${esc(m.id)}" aria-label="Hide ${esc(m.subject)}" title="Hide this meeting">×</button></div>
+    <h3>${esc(m.subject)}</h3>
+    ${body}
+    <div class="mspk"><label>Primary speaker <select data-mspk="${esc(m.id)}">${whoOpts(m.speaker, 'Not set')}</select></label>${otter}</div>
+    ${items}
+  </article>`;
+}
+async function loadMeetings() {
+  M = await api('/api/meetings');
+  const st = M.status;
+  $('mcheck').hidden = !st.enabled;
+  if (!st.enabled) {
+    $('mstat').textContent = '';
+    $('meetings').innerHTML = '<p class="muted" style="margin:0">Meetings are off. Set enabled: true in config/meetings.yaml: each meeting from your Outlook calendar then gets a card with a two-sentence summary from its Otter transcript, its primary speaker, and who owns each action item.</p>';
+    return;
+  }
+  const when = st.checked ? new Date(st.checked).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : 'not yet';
+  $('mstat').textContent = `${st.busy ? 'Checking…' : 'Checked ' + when}${st.waiting ? ` · ${st.waiting} waiting for Otter` : ''}`;
+  $('meetings').innerHTML = (st.error ? `<p class="err">${esc(st.error)}</p>` : '')
+    + (M.meetings.length ? M.meetings.map(meetingCard).join('') : '<p class="muted" style="margin:0">No meetings yet. They show up here after they end.</p>');
+}
+$('mcheck').addEventListener('click', async (ev) => {
+  const b = ev.currentTarget;
+  b.disabled = true; b.textContent = 'Checking…';
+  try { const r = await api('/api/meetings/check', {}); b.textContent = r.added || r.summarised ? `${r.added} new, ${r.summarised} summarised` : 'Nothing new'; }
+  catch { b.textContent = 'Check meetings'; }
+  b.disabled = false;
+  setTimeout(() => { b.textContent = 'Check meetings'; }, 6000);
+  await loadMeetings(); loadToday(); loadPeople();
+});
+$('meetings').addEventListener('change', async (ev) => {
+  const el = ev.target;
+  if (el.dataset.mspk) { await api('/api/meetings/speaker', { id: el.dataset.mspk, who: el.value || null }); await loadMeetings(); return loadPeople(); }
+  if (el.dataset.mown) { await api('/api/meetings/item-owner', { id: Number(el.dataset.mown), who: el.value || null }); await loadMeetings(); loadToday(); return loadPeople(); }
+  if (el.dataset.mdone) { await api('/api/meetings/item-done', { id: Number(el.dataset.mdone), done: el.checked }); await loadMeetings(); loadToday(); return loadPeople(); }
+});
+$('meetings').addEventListener('click', async (ev) => {
+  const r = ev.target.closest('[data-mretry]');
+  if (r) { await api('/api/meetings/retry', { id: r.dataset.mretry }); return loadMeetings(); }
+  const h = ev.target.closest('[data-mhide]');
+  if (h && confirm('Hide this meeting? Its action items stay where they are.')) { await api('/api/meetings/hide', { id: h.dataset.mhide }); loadMeetings(); }
+});

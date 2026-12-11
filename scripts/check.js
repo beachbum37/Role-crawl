@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRelay } from '../lib/relay.js';
 import { readMail } from '../lib/mail.js';
+import { readCalendar, keepMeeting } from '../lib/meetings.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CONFIG = process.env.RELAY_CONFIG_DIR ?? path.join(ROOT, 'config');
@@ -64,6 +65,29 @@ try {
   bad(e.message);
   problems++;
 }
+
+// 5. Meetings (dry run) and the Otter connector
+const gc = c.meetings ?? {};
+console.log(`\nMeetings (${gc.enabled ? 'on' : 'off'} in config/meetings.yaml; source: ${gc.source ?? 'outlook'}). Reading only, nothing is saved.\n`);
+try {
+  const r = await readCalendar(gc, ROOT);
+  const kept = r.meetings.filter((m) => keepMeeting(m, gc).keep);
+  ok(`Read ${r.meetings.length} calendar entries that ended in the last ${gc.lookback_days ?? 2} days; ${kept.length} count as meetings`);
+  for (const m of kept.slice(0, 12)) console.log(`   + ${new Date(m.start).toLocaleString()}  ${m.subject}  (${[].concat(m.attendees ?? []).length} people)`);
+  const skips = {};
+  for (const m of r.meetings) { const v = keepMeeting(m, gc); if (!v.keep) skips[v.skip] = (skips[v.skip] ?? 0) + 1; }
+  if (Object.keys(skips).length) console.log('\n  Skipped: ' + Object.entries(skips).map(([k, n]) => `${n} ${k}`).join(', '));
+} catch (e) { (gc.enabled ? bad : note)(e.message); if (gc.enabled) problems++; }
+const ml = process.platform === 'win32'
+  ? spawnSync(`"${cmd}" mcp list`, { encoding: 'utf8', shell: true, timeout: 60000, windowsHide: true })
+  : spawnSync(cmd, ['mcp', 'list'], { encoding: 'utf8', timeout: 60000 });
+const otterLine = String(ml.stdout ?? '').split(/\r?\n/).find((l) => /otter/i.test(l));
+if (otterLine) ok('Otter for Claude Code: ' + otterLine.trim());
+else {
+  (gc.enabled ? bad : note)('Claude Code has no Otter connector. On claude.ai, add Otter under Settings › Connectors, then run "claude mcp list" and look for Otter. Meetings still appear without it, but with no summary or action items.');
+  if (gc.enabled) problems++;
+}
+if (!gc.enabled) console.log('\n  Happy with this? Set enabled: true in config/meetings.yaml.');
 
 console.log(problems ? `\n${problems} thing${problems > 1 ? 's' : ''} to fix above.\n` : '\nAll set. Run npm start and open http://localhost:' + (c.relay.port ?? 4317) + '\n');
 process.exit(problems ? 1 : 0);

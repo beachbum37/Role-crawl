@@ -1,0 +1,26 @@
+# Meetings -> cards with a two-sentence summary, a primary speaker and action items.
+# Titles, times and attendees come from your classic Outlook calendar as each meeting ends.
+# The transcript comes from Otter, through the Otter connector on your Claude account, which
+# your Claude Code login can use. Relay only READS both: it never changes your calendar or Otter.
+# Off until you turn it on. Restart not needed.
+enabled: false
+
+source: outlook            # outlook (classic Outlook for Windows), or file (a JSON file, for testing)
+file:                      # source: file only
+lookback_days: 2           # read meetings that ended in this window
+check_every_minutes: 15    # while Relay is open; 0 = only when you click Check meetings
+show_days: 7               # how far back the Meetings card list goes
+
+# Otter. Claude Code names claude.ai connectors claude_ai_<name>: run `claude mcp list`
+# to see yours, and put the part after "mcp__" here if it differs.
+otter_server: claude_ai_Otter_ai
+wait_hours: 12             # keep looking for the transcript this long after the meeting ends
+lookups_per_check: 3       # Otter lookups per check (each one is a short Claude Code run)
+
+# Names people use for you in meetings, so your action items become your tasks.
+# Your Relay owner name and Outlook name count already.
+my_names: []
+
+# Skip calendar entries that aren't meetings.
+min_attendees: 2           # counting you; 1-person blocks are skipped
+skip_subjects: [focus time, lunch, hold, blocked, ooo, out of office, commute, travel, do not book, dnb]

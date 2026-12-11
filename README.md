@@ -103,6 +103,14 @@ Built on the four core objects: **People, Commitments, Routines, Permissions**. 
   - **"Not a priority"** removes the task and stops tasks from that sender. Undo it from the mail bar.
 
   Sources: `outlook` reads classic Outlook for Windows through Outlook itself (`scripts/outlook-mail.ps1`), so there's no sign-in, cloud app or admin setup. The new Outlook app can't be read this way. `folder` reads `.eml` files you drag into a folder. Either way, **mail is read-only**: Relay never sends, moves, deletes, flags or marks a message as read. Relay checks every `check_every_minutes` while it's open, or when you click **Check mail**.
+- **Meetings** (`config/meetings.yaml`, off until you set `enabled: true`). After a meeting ends, Relay takes its title, time and attendees from your classic Outlook calendar (`scripts/outlook-calendar.ps1`, read-only), then asks Otter for the transcript through your Claude login and its Otter.ai connector. Each meeting gets a card at the top of the right-hand column, above Projects at review:
+  - **A 2-sentence summary** and the project it belongs to.
+  - **Primary speaker:** filled in from Otter (whoever talked most) and linked to that person's People card. Change it from the dropdown; Relay keeps your choice.
+  - **Action items, each with an owner.** Yours become tasks in your list. Other people's appear on their People card under **Owes from meetings**. Change an owner from the dropdown: moving an item to **You** adds a task, and moving it away removes the task.
+  - **Skipped:** all-day events, cancelled or declined meetings, meetings with fewer than `min_attendees`, and titles with a `skip_subjects` word (focus time, lunch, hold, OOO...).
+  - If Otter has no transcript yet, the card says **Waiting** and Relay tries again on later checks for `wait_hours`, then offers **Look again**. Hide a card with ×.
+
+  Setup: in claude.ai, go to Settings, Connectors and connect **Otter.ai** (the same login the `claude` CLI uses). Then run `npm run check`: it lists the meetings Relay would take and confirms the Otter connector is visible to `claude`. If the connector shows under a different name, set `otter_server` to it. Relay only reads the calendar and Otter. It never creates, changes or answers a meeting.
 - **Ask Relay (console).** Type in the bar along the bottom of the page; the conversation opens in a side panel (also from **Conversation**, or from any session). Runs `claude -p` with a memory digest (`data/memory.md`): standing rules, today's ranking, priorities, people, waiting drafts, journal, and a summary of every actuarial session with the path to its full transcript. What else it may do is set by `console.access` (below). It can always use Relay's tools to queue drafts and add commitments. **It cannot send.** **See what it remembers** shows the digest.
 - **Journal.** Your own entries, plus **Draft from sessions**. Drafted entries are marked **Auto-generated**.
 
@@ -116,7 +124,7 @@ Built on the four core objects: **People, Commitments, Routines, Permissions**. 
 
 Drafts queued from any tool still land in Approvals under the same permissions.
 
-Not built yet (Phase 2 and later): Outlook connector, role crawl and drafting in your voice, meeting briefs, promises owed, CC take-over, audio brief, phone approvals, Otter recaps, Salesforce.
+Not built yet (Phase 2 and later): Outlook connector, role crawl and drafting in your voice, meeting briefs, promises owed, CC take-over, audio brief, phone approvals, Salesforce.
 
 ## Configure
 
@@ -165,6 +173,8 @@ lib/claude.js        runs the claude CLI and parses stream-json
 lib/db.js            SQLite schema and queries (people, commitments, routines, actions, log, ...)
 public/              the Today view (vanilla JS); m.html, m.js, m.css are the phone page
 lib/phone.js         phone access (same-network/Tailscale check, pairing) and the phone's view
+lib/meetings.js      calendar filter, Otter prompt and answer parsing for meeting cards
+scripts/             Outlook readers (outlook-mail.ps1, outlook-calendar.ps1) and npm run check
 config/              editable YAML
 data/                relay.db and memory.md (git-ignored)
 ```

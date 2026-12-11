@@ -1,0 +1,194 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { createRelay } from '../lib/relay.js';
+import { keepMeeting, matchPerson, isMe, twoSentences, readOtterAnswer, otterArgs, otterPrompt } from '../lib/meetings.js';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const CONFIG = path.join(ROOT, 'config');
+const fresh = () => fs.mkdtempSync(path.join(os.tmpdir(), 'relay-meet-'));
+const NOW = new Date(2026, 11, 10, 16);
+const mk = () => createRelay({ configDir: CONFIG, dataDir: fresh(), now: () => NOW });
+const MC = { min_attendees: 2, skip_subjects: ['hold', 'focus time', 'lunch'] };
+const at = (h, m = 0) => new Date(2026, 11, 10, h, m).toISOString();
+const meeting = (o = {}) => ({ id: 'g1@' + at(10), subject: 'BI severity limits review', start: at(10), end: at(11), organizer: 'Isaac Cho',
+  attendees: [{ name: 'Isaac Cho', email: 'isaac@x.com' }, { name: 'J', email: 'j@x.com' }], body: '', ...o });
+
+test('which calendar entries count as meetings', () => {
+  assert.deepEqual(keepMeeting(meeting(), MC), { keep: true });
+  assert.equal(keepMeeting(meeting({ all_day: true }), MC).skip, 'all-day');
+  assert.equal(keepMeeting(meeting({ canceled: true }), MC).skip, 'cancelled');
+  assert.equal(keepMeeting(meeting({ declined: true }), MC).skip, 'declined');
+  assert.equal(keepMeeting(meeting({ attendees: [{ name: 'J' }] }), MC).skip, 'no other attendees');
+  assert.equal(keepMeeting(meeting({ subject: 'Hold for Q4 close' }), MC).skip, 'skip word in title');
+  assert.equal(keepMeeting(meeting({ subject: 'Focus time' }), MC).skip, 'skip word in title');
+  assert.ok(keepMeeting(meeting({ subject: 'Stakeholder review' }), MC).keep); // "hold" inside a word doesn't count
+});
+
+test('names: People cards, you, and two sentences', () => {
+  const people = [{ id: 1, name: 'Isaac Cho' }, { id: 2, name: 'Chandah' }, { id: 3, name: 'Ana Ruiz' }, { id: 4, name: 'Ana Bell' }];
+  assert.equal(matchPerson('Isaac Cho', people).id, 1);
+  assert.equal(matchPerson('isaac', people).id, 1);
+  assert.equal(matchPerson('Chandah P.', people).id, 2);
+  assert.equal(matchPerson('Ana', people), null); // two Anas: don't guess
+  assert.equal(matchPerson('Speaker 2', people), null);
+  assert.ok(isMe('J', ['J', 'J Smith']) && isMe('j smith', ['J Smith']) && !isMe('Isaac', ['J']));
+  assert.equal(twoSentences('One. Two! Three? Four.'), 'One. Two!');
+  assert.equal(twoSentences('No full stop'), 'No full stop');
+});
+
+test('Otter lookups may use only the Otter connector', () => {
+  const args = otterArgs({ relay: {}, meetings: { otter_server: 'claude_ai_Otter_ai' } });
+  assert.equal(args[args.indexOf('--allowedTools') + 1], 'mcp__claude_ai_Otter_ai');
+  assert.match(args[args.indexOf('--disallowedTools') + 1], /Bash.*Write.*WebFetch/);
+  const p = otterPrompt(meeting(), { owner: 'J', myNames: ['J', 'J Smith'] });
+  assert.match(p, /Read only/);
+  assert.match(p, /exactly two sentences/);
+  assert.match(p, /created on 2026\/12\/10/);
+});
+
+test('reading Otter’s answer: speakers, primary speaker, and who owns each action item', () => {
+  const people = [{ id: 1, name: 'Isaac Cho' }, { id: 2, name: 'Chandah' }];
+  const r = readOtterAnswer({
+    found: true, otter_id: 'abc', summary: 'We kept the 30/60 factors. Isaac sends the memo Friday. Extra sentence.',
+    speakers: [{ name: 'Speaker 3', share: 50 }, { name: 'J', share: 20 }, { name: 'Isaac Cho', share: 60 }],
+    primary_speaker: 'Isaac Cho',
+    action_items: [{ owner: 'J', text: 'Send Isaac the severity exhibit' }, { owner: 'Isaac', text: 'Circulate the memo' }, { owner: 'Pat', text: 'Check the filing date' }, { owner: null, text: '' }],
+  }, { people, myNames: ['J'] });
+  assert.equal(r.summary, 'We kept the 30/60 factors. Isaac sends the memo Friday.');
+  assert.deepEqual(r.speakers.map((s) => s.name), ['Isaac Cho', 'J']);
+  assert.equal(r.primary_person_id, 1);
+  assert.deepEqual(r.items.map((i) => [i.mine, i.person_id, i.owner]), [[true, null, 'J'], [false, 1, 'Isaac'], [false, null, 'Pat']]);
+  assert.deepEqual(readOtterAnswer({ found: false, reason: 'not processed' }), { found: false, reason: 'not processed' });
+  assert.equal(readOtterAnswer(null).found, false);
+});
+
+test('meetings flow: add from calendar, file Otter, your items become tasks, others stay on their card', () => {
+  const r = mk();
+  const isaac = r.db.addPerson({ name: 'Isaac Cho', trust_group: 'executive', verdict: 'nailed' });
+  const chandah = r.db.addPerson({ name: 'Chandah', trust_group: 'peer', verdict: 'nailed' });
+  const a = r.addMeetings([meeting(), meeting(), meeting({ id: 'g2', subject: 'Lunch', start: at(12), end: at(13) }), meeting({ id: 'g3', start: at(17), end: at(18) })], { name: 'Smith, J' });
+  assert.equal(a.added, 1); // duplicate, lunch and a meeting not over yet are left out
+  assert.deepEqual(a.skipped, { 'skip word in title': 1 });
+  const m = r.db.meeting('g1@' + at(10));
+  assert.equal(m.project, 'BI/PD limit severity');
+  assert.equal(m.status, 'waiting');
+
+  const ans = readOtterAnswer({ found: true, otter_id: 'o1', summary: 'Kept factors. Memo Friday.', primary_speaker: 'Isaac Cho', speakers: [{ name: 'Isaac Cho', share: 70 }],
+    action_items: [{ owner: 'J', text: 'Send Isaac the severity exhibit' }, { owner: 'Chandah', text: 'Pull the standard market counts' }] }, { people: r.peopleView(), myNames: r.myNames() });
+  assert.deepEqual(r.applyOtter(m.id, ans), { found: true, tasks: 1 });
+  let v = r.meetingsView()[0];
+  assert.equal(v.status, 'ready');
+  assert.equal(v.speaker, isaac);
+  assert.equal(v.speaker_name, 'Isaac Cho');
+  assert.deepEqual(v.items.map((i) => [i.owner, i.owner_name]), [['me', 'You'], [chandah, 'Chandah']]);
+  const task = r.db.commitments().find((c) => c.title === 'Send Isaac the severity exhibit');
+  assert.equal(task.project, 'BI/PD limit severity');
+  assert.equal(task.type, 'Communication');
+  assert.equal(task.source, 'meeting:' + m.id);
+
+  // People cards: what they led and what they owe.
+  const pv = Object.fromEntries(r.peopleView().map((p) => [p.name, p]));
+  assert.deepEqual(pv['Isaac Cho'].led.map((x) => x.subject), ['BI severity limits review']);
+  assert.deepEqual(pv.Chandah.owes, ['Pull the standard market counts']);
+
+  // Your pick of speaker sticks.
+  r.setMeetingSpeaker(m.id, chandah);
+  assert.equal(r.meetingsView()[0].speaker_name, 'Chandah');
+  r.setMeetingSpeaker(m.id, 'me');
+  assert.equal(r.meetingsView()[0].speaker, 'me');
+
+  // Ticking your item ticks its task; others' items tick on the meeting.
+  const [mine, theirs] = r.meetingsView()[0].items;
+  r.setMeetingItemDone(mine.id, true);
+  assert.ok(r.db.commitment(task.id).done_at);
+  r.setMeetingItemDone(theirs.id, true);
+  v = r.meetingsView()[0];
+  assert.deepEqual(v.items.map((i) => i.done), [true, true]);
+  assert.deepEqual(r.peopleView().find((p) => p.name === 'Chandah').owes, []);
+
+  // Reassign: Chandah's item becomes yours (a task); yours goes to Isaac (task removed).
+  r.setMeetingItemOwner(theirs.id, 'me');
+  r.setMeetingItemOwner(mine.id, isaac);
+  assert.ok(!r.db.commitment(task.id));
+  assert.ok(r.db.commitments().some((c) => c.title === 'Pull the standard market counts'));
+  assert.deepEqual(r.meetingsView()[0].items.map((i) => i.owner_name), ['Isaac Cho', 'You']);
+});
+
+test('no transcript: keeps waiting, then gives up after wait_hours', () => {
+  const dataDir = fresh();
+  const r = createRelay({ configDir: CONFIG, dataDir, now: () => NOW });
+  r.addMeetings([meeting()]);
+  const id = 'g1@' + at(10);
+  r.applyOtter(id, { found: false, reason: 'not processed yet' });
+  assert.equal(r.db.meeting(id).status, 'waiting');
+  assert.equal(r.db.meeting(id).tries, 1);
+  const late = createRelay({ configDir: CONFIG, dataDir, now: () => new Date(2026, 11, 11, 9) });
+  late.addMeetings([meeting()]);
+  late.applyOtter(id, { found: false, reason: 'nothing overlaps' });
+  assert.equal(late.db.meeting(id).status, 'none');
+  assert.equal(late.meetingsView()[0].reason, 'nothing overlaps');
+});
+
+test('server: Check meetings reads the calendar and asks Claude Code (Otter) for each transcript', async () => {
+  const dir = fresh();
+  const cfgDir = path.join(dir, 'config');
+  fs.mkdirSync(cfgDir);
+  for (const f of fs.readdirSync(CONFIG)) fs.copyFileSync(path.join(CONFIG, f), path.join(cfgDir, f));
+  // A stand-in for the claude CLI that answers like the Otter lookup would.
+  const fake = path.join(dir, 'fake-claude.mjs');
+  fs.writeFileSync(fake, `#!/usr/bin/env node
+let input = ''; process.stdin.on('data', (c) => { input += c; }); process.stdin.on('end', () => {
+  const allowed = process.argv[process.argv.indexOf('--allowedTools') + 1];
+  const ans = allowed === 'mcp__claude_ai_Otter_ai' && /Pricing sync/.test(input)
+    ? { found: true, otter_id: 'ot1', summary: 'We agreed the BI limit factors. Isaac shares the memo Friday.', primary_speaker: 'Isaac Cho', speakers: [{ name: 'Isaac Cho', share: 60 }], action_items: [{ owner: 'J', text: 'Send the exhibit to Isaac' }, { owner: 'Isaac Cho', text: 'Share the memo' }] }
+    : { found: false, reason: 'unexpected call' };
+  console.log(JSON.stringify({ type: 'system', subtype: 'init', session_id: 's1' }));
+  console.log(JSON.stringify({ type: 'result', session_id: 's1', result: JSON.stringify(ans) }));
+});`);
+  fs.chmodSync(fake, 0o755);
+  const end = new Date(Date.now() - 3600e3), start = new Date(end.getTime() - 3600e3);
+  const cal = path.join(dir, 'calendar.json');
+  fs.writeFileSync(cal, JSON.stringify({ me: { name: 'J' }, meetings: [
+    { id: 'm1', subject: 'Pricing sync', start: start.toISOString(), end: end.toISOString(), organizer: 'Isaac Cho', attendees: [{ name: 'Isaac Cho' }, { name: 'J' }] },
+    { id: 'm2', subject: 'Lunch', start: start.toISOString(), end: end.toISOString(), attendees: [{ name: 'A' }, { name: 'B' }] },
+  ] }));
+  fs.writeFileSync(path.join(cfgDir, 'meetings.yaml'), fs.readFileSync(path.join(cfgDir, 'meetings.yaml'), 'utf8')
+    .replace('enabled: false', 'enabled: true').replace('source: outlook', 'source: file').replace(/^file:.*$/m, `file: ${cal}`).replace(/check_every_minutes: \d+/, 'check_every_minutes: 0'));
+  fs.writeFileSync(path.join(cfgDir, 'relay.yaml'), fs.readFileSync(path.join(cfgDir, 'relay.yaml'), 'utf8').replace(/command: claude\b/, `command: ${fake}`).replace(/phone:\n  enabled: true/, 'phone:\n  enabled: false'));
+  const dataDir = path.join(dir, 'data');
+  createRelay({ configDir: cfgDir, dataDir }).db.addPerson({ name: 'Isaac Cho', trust_group: 'executive', verdict: 'nailed' });
+  const port = 20000 + Math.floor(Math.random() * 20000);
+  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(ROOT, 'server.js')], {
+    env: { ...process.env, RELAY_CONFIG_DIR: cfgDir, RELAY_DATA_DIR: dataDir, PORT: String(port), HOME: dir },
+  });
+  try {
+    await new Promise((res, rej) => {
+      let out = '';
+      child.stdout.on('data', (c) => { out += c; if (out.includes('Relay is running')) res(); });
+      child.on('exit', () => rej(new Error('server exited: ' + out)));
+      setTimeout(() => rej(new Error('server did not start')), 8000);
+    });
+    const post = (p, body) => fetch(`http://127.0.0.1:${port}${p}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Relay': '1' }, body: JSON.stringify(body) }).then((r) => r.json());
+    const r = await post('/api/meetings/check', {});
+    assert.equal(r.added, 1);
+    assert.equal(r.summarised, 1);
+    assert.equal(r.tasks, 1);
+    const g = await (await fetch(`http://127.0.0.1:${port}/api/meetings`)).json();
+    assert.equal(g.meetings.length, 1);
+    const m = g.meetings[0];
+    assert.equal(m.summary, 'We agreed the BI limit factors. Isaac shares the memo Friday.');
+    assert.equal(m.speaker_name, 'Isaac Cho');
+    assert.deepEqual(m.items.map((i) => i.owner_name), ['You', 'Isaac Cho']);
+    const today = await (await fetch(`http://127.0.0.1:${port}/api/today`)).json();
+    assert.ok(today.open.some((t) => t.title === 'Send the exhibit to Isaac'));
+    const mem = await (await fetch(`http://127.0.0.1:${port}/api/memory`)).text();
+    assert.match(mem, /Recent meetings[\s\S]*Pricing sync[\s\S]*led by Isaac Cho/);
+  } finally {
+    child.kill();
+  }
+});
