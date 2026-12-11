@@ -380,7 +380,7 @@ function phonePaired(req) {
 const localOnly = (fn) => (req, res, b) => (req.relayLocal ? fn(req, res, b) : json(res, 403, { error: 'Manage phones from Relay on your PC.' }));
 function phoneStatus() {
   const pc = phoneConfig(cfg().relay);
-  const urls = addresses(pc.allow).map((a) => ({ url: `http://${a.address}:${port}/m`, tailscale: a.tailscale }))
+  const urls = addresses(pc.allow).map((a) => ({ url: `http://${a.address}:${port}/m`, tailscale: a.tailscale, adapter: a.adapter, kind: a.kind }))
     .concat(pc.hosts.map((h) => ({ url: `http://${h}:${port}/m`, tailscale: /\.ts\.net$/.test(h) })));
   return { enabled: pc.enabled, listening: listenHost !== '127.0.0.1', allow: pc.allow, urls, code: pairing.current(), phones: phoneTokens().map((p) => ({ label: p.label, paired_at: p.paired_at, last_seen: p.last_seen ?? null })) };
 }
@@ -597,7 +597,7 @@ server.listen(port, listenHost, () => {
   console.log(`Relay is running at http://localhost:${port}`);
   if (listenHost !== '127.0.0.1') {
     const st = phoneStatus();
-    console.log(st.urls.length ? `Phone: open ${st.urls.map((u) => u.url).join(' or ')} and pair with the code from Phone on your PC.` : (phoneConfig(cfg().relay).allow === 'lan' ? 'Phone access is on, but this PC has no Wi-Fi or network address. Is it connected?' : 'Phone access is on, but no Tailscale address was found on this PC. Is Tailscale running?'));
+    console.log(st.urls.length ? `Phone: open ${st.urls[0].url}${st.urls[0].adapter ? ` (${st.urls[0].adapter})` : ''} and pair with the code from Phone on your PC.` : (phoneConfig(cfg().relay).allow === 'lan' ? 'Phone access is on, but this PC has no Wi-Fi or network address. Is it connected?' : 'Phone access is on, but no Tailscale address was found on this PC. Is Tailscale running?'));
   }
   try { rereadPasted(CLAUDE_AI_DIR, cfg().projects.map((p) => p.name)); } catch (e) { logError('re-reading pasted claude.ai notes', e); }
   try { refreshMemory(); } catch (e) { console.warn('Memory digest not built yet:', e.message); }

@@ -42,9 +42,12 @@ test('Host must be an IP address or a listed name (no DNS rebinding)', () => {
 });
 
 test('addresses lists this PC’s Tailscale address first', () => {
-  const nets = { eth0: [{ family: 'IPv4', address: '192.168.1.9' }], ts: [{ family: 'IPv4', address: '100.70.1.2' }, { family: 'IPv6', address: 'fd7a:115c:a1e0::2' }] };
-  assert.deepEqual(addresses('tailscale', nets), [{ address: '100.70.1.2', tailscale: true }]);
+  const nets = { eth0: [{ family: 'IPv4', address: '192.168.1.9' }], Tailscale: [{ family: 'IPv4', address: '100.70.1.2' }, { family: 'IPv6', address: 'fd7a:115c:a1e0::2' }] };
+  assert.deepEqual(addresses('tailscale', nets), [{ address: '100.70.1.2', tailscale: true, adapter: 'Tailscale', kind: 'tailscale' }]);
   assert.deepEqual(addresses('lan', nets).map((a) => a.address), ['100.70.1.2', '192.168.1.9']);
+  // A company VPN's card is listed after Wi-Fi, whatever order Windows reports them in.
+  const win = { 'aspire-it-vnet-mainnetwork-prod-westus2': [{ family: 'IPv4', address: '10.8.0.14' }], 'vEthernet (WSL)': [{ family: 'IPv4', address: '172.20.16.1' }], 'Wi-Fi': [{ family: 'IPv4', address: '192.168.1.23' }] };
+  assert.deepEqual(addresses('lan', win).map((a) => [a.adapter, a.kind]), [['Wi-Fi', 'wifi'], ['aspire-it-vnet-mainnetwork-prod-westus2', 'virtual'], ['vEthernet (WSL)', 'virtual']]);
 });
 
 test('pairing code: works once, expires, dies after five wrong tries', () => {

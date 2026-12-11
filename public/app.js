@@ -978,7 +978,7 @@ async function renderPhone() {
   }
   const left = st.code ? Math.max(1, Math.round((st.code.expires - Date.now()) / 60000)) : 0;
   body.innerHTML = `
-    ${st.urls.length ? `<p>On your phone, open:</p>${st.urls.map((u) => `<code>${esc(u.url)}</code>${u.tailscale ? ' <span class="muted">(Tailscale)</span>' : ''}`).join('<br>')}${st.allow === 'lan' ? '<p class="muted">The phone must be on the same Wi-Fi as this PC. If the page won\'t load, see "Phone won\'t connect" in the README.</p>' : ''}`
+    ${st.urls.length ? `<p>On your phone, open:</p>${st.urls.map((u) => `<code>${esc(u.url)}</code> <span class="muted">(${esc(u.adapter ?? (u.tailscale ? 'Tailscale' : 'network'))}${u.kind === 'virtual' ? ': a VPN or virtual card, the phone probably can\'t reach this one' : ''})</span>`).join('<br>')}${st.allow === 'lan' ? '<p class="muted">The phone must be on the same Wi-Fi as this PC. If the page won\'t load, see "Phone won\'t connect" in the README.</p>' : ''}`
       : st.allow === 'lan' ? '<p>This PC has no Wi-Fi or network address right now. Is it connected?</p>' : '<p>No Tailscale address found on this PC. Is Tailscale running and signed in?</p>'}
     ${st.code ? `<p>${st.urls.length ? "Then type" : "Type"} this code on the phone. It works once, for ${left} more minute${left === 1 ? '' : 's'}.</p><div class="code" aria-label="Pairing code">${esc(st.code.code)}</div>`
       : '<p>Then pair it with a one-time code.</p>'}
