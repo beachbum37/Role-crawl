@@ -1,4 +1,5 @@
-// Relay: local Today view + Claude Code console. Binds to localhost only.
+// Relay: local Today view + Claude Code console. Binds to localhost only, unless phone access
+// is on (config/relay.yaml `phone:`): then paired phones on Tailscale (or your LAN) may reach it too.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,6 +12,7 @@ import { buildMemory, writeMemory } from './lib/memory.js';
 import { runClaude, consoleArgs, toClientEvent } from './lib/claude.js';
 import { readMail } from './lib/mail.js';
 import { importExport, loadImported, savePasted, loadPasted, rereadPasted } from './lib/claudeai.js';
+import { phoneConfig, phoneView, peerAllowed, hostAllowed, isLoopback, addresses, createPairing, newToken, hashToken, parseCookies, COOKIE } from './lib/phone.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG_DIR = process.env.RELAY_CONFIG_DIR ?? path.join(ROOT, 'config');
@@ -254,7 +256,7 @@ const readBody = (req) => new Promise((resolve, reject) => {
   req.on('end', () => { try { resolve(s ? JSON.parse(s) : {}); } catch (e) { reject(e); } });
   req.on('error', reject);
 });
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
+const MIME = { '.webmanifest': 'application/manifest+json', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
 const PUBLIC = path.join(ROOT, 'public');
 
 const sessionView = (s) => ({ id: s.id, source: s.source, project: s.project, title: s.title, auto_title: s.auto_title, line: s.line, lastMoved: s.lastMoved, resumable: s.resumable, url: s.url, cwd: s.cwd ?? null, auto: s.auto, included: s.included });
@@ -343,24 +345,66 @@ async function importChats(req, res) {
  * journal entry ("Checked off: …"). It travels to Claude with the week's facts and feeds Ask Relay.
  * The first time, it looks back to the start of today. Returns how many it noted.
  */
-function noteCheckedOff() {
-  const now = new Date().toISOString();
+/** Tasks checked off since the last journal save, as "title (project)". */
+function checkedOffNames() {
   const since = db.meta('journal_done_through') ?? new Date(todayKey() + 'T00:00:00').toISOString();
-  db.setMeta('journal_done_through', now);
   const done = db.doneSince(since);
-  if (!done.length) return 0;
+  if (!done.length) return [];
   const routines = new Map(relay.allRoutines().map((r) => [r.id, r]));
-  const names = done.map((d) => {
+  return done.map((d) => {
     if (d.kind === 'commitment') return `${d.title}${d.project && d.project !== 'Other' ? ` (${d.project})` : ''}`;
     const r = routines.get(d.id);
     return r ? `${r.title}${r.project ? ` (${r.project}, ${d.period})` : ''}` : null;
   }).filter(Boolean);
+}
+
+function noteCheckedOff() {
+  const now = new Date().toISOString();
+  const names = checkedOffNames();
+  db.setMeta('journal_done_through', now);
   if (!names.length) return 0;
   db.addJournal({ day: todayKey(), text: `Checked off: ${names.join('; ')}.`, auto: true, source: 'done:' + now });
   return names.length;
 }
 
+// ---------- phone access ----------
+const pairing = createPairing();
+const phoneTokens = () => { try { return JSON.parse(db.meta('phone_tokens') ?? '[]'); } catch { return []; } };
+const savePhoneTokens = (list) => db.setMeta('phone_tokens', JSON.stringify(list));
+function phonePaired(req) {
+  const t = parseCookies(req.headers.cookie)[COOKIE];
+  if (!t) return null;
+  const h = hashToken(t);
+  return phoneTokens().find((x) => x.hash === h) ?? null;
+}
+const localOnly = (fn) => (req, res, b) => (req.relayLocal ? fn(req, res, b) : json(res, 403, { error: 'Manage phones from Relay on your PC.' }));
+function phoneStatus() {
+  const pc = phoneConfig(cfg().relay);
+  const urls = addresses(pc.allow).map((a) => ({ url: `http://${a.address}:${port}/m`, tailscale: a.tailscale }))
+    .concat(pc.hosts.map((h) => ({ url: `http://${h}:${port}/m`, tailscale: /\.ts\.net$/.test(h) })));
+  return { enabled: pc.enabled, listening: listenHost !== '127.0.0.1', allow: pc.allow, urls, code: pairing.current(), phones: phoneTokens().map((p) => ({ label: p.label, paired_at: p.paired_at, last_seen: p.last_seen ?? null })) };
+}
+
 const routes = {
+  'GET /api/phone': localOnly((req, res) => json(res, 200, phoneStatus())),
+  'POST /api/phone/code': localOnly((req, res) => { if (!phoneConfig(cfg().relay).enabled) return json(res, 400, { error: 'Phone access is off. Set phone: enabled: true in config/relay.yaml and restart Relay.' }); pairing.issue(); json(res, 200, phoneStatus()); }),
+  'POST /api/phone/forget': localOnly((req, res) => { savePhoneTokens([]); db.log({ actor: 'you', event: 'phones signed out' }); json(res, 200, phoneStatus()); }),
+  'POST /api/phone/pair': (req, res, b) => {
+    if (!pairing.check(b.code)) { db.log({ actor: 'phone', event: 'pairing refused', detail: normPeer(req) }); return json(res, 400, { error: 'That code is wrong or has expired. Show a new one on your PC: Phone › New code.' }); }
+    const token = newToken();
+    const label = String(req.headers['user-agent'] ?? 'Phone').replace(/\s+/g, ' ').slice(0, 120);
+    savePhoneTokens([...phoneTokens(), { hash: hashToken(token), label, paired_at: new Date().toISOString() }].slice(-10));
+    db.log({ actor: 'phone', event: 'phone paired', detail: label });
+    res.setHeader('Set-Cookie', `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000`);
+    ok(res);
+  },
+  'POST /api/phone/signout': (req, res) => {
+    const p = phonePaired(req);
+    if (p) savePhoneTokens(phoneTokens().filter((x) => x.hash !== p.hash));
+    res.setHeader('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`);
+    ok(res);
+  },
+  'GET /api/phone/view': (req, res) => json(res, 200, phoneView({ today: relay.today(), sessions: sessionsModel(cfg(), true), checkedOff: checkedOffNames() })),
   'GET /api/claude-ai': (req, res) => {
     const x = loadImported(CLAUDE_AI_DIR), p = loadPasted(CLAUDE_AI_DIR);
     json(res, 200, { imported: x.imported, count: x.chats.length, pasted: p.saved, pasted_text: p.text, pasted_chats: p.chats.length });
@@ -496,13 +540,36 @@ const routes = {
 };
 
 const ALLOWED_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+// What a phone may load before it is paired: the phone page itself and the pairing call.
+const PHONE_OPEN = new Set(['/m', '/m.html', '/m.css', '/m.js', '/m.webmanifest', '/relay-icon.png', '/relay-icon.svg', '/api/phone/pair']);
+const normPeer = (req) => String(req.socket.remoteAddress ?? '').replace(/^::ffff:/, '');
+
+/** For a request that is not from this PC: null to let it through, else a function that refuses it. */
+function phoneGate(req, url) {
+  const pc = phoneConfig(cfg().relay);
+  const peer = normPeer(req);
+  const refuse = (status, error) => (res) => { logError('blocked', `${req.method} ${url.pathname} from ${peer}: ${error}`); json(res, status, { error }); };
+  if (!pc.enabled) return refuse(403, `Open Relay at http://localhost:${port}`);
+  if (!peerAllowed(peer, pc.allow)) return refuse(403, pc.allow === 'lan' ? 'Relay only answers devices on your own network or Tailscale.' : 'Relay only answers devices on your Tailscale network.');
+  if (!hostAllowed(req.headers.host, pc.hosts)) return refuse(403, 'Open Relay by its IP address, or add this name to phone.hosts in config/relay.yaml.');
+  if (url.pathname === '/') return (res) => { res.writeHead(302, { Location: '/m' }); res.end(); };
+  if (PHONE_OPEN.has(url.pathname)) return null;
+  const p = phonePaired(req);
+  if (!p) return refuse(401, 'Pair this phone first.');
+  if (!p.last_seen || Date.now() - Date.parse(p.last_seen) > 36e5) savePhoneTokens(phoneTokens().map((x) => (x.hash === p.hash ? { ...x, last_seen: new Date().toISOString() } : x)));
+  return null;
+}
 
 const server = http.createServer(async (req, res) => {
   try {
     // Block DNS-rebinding and cross-site requests: only our own origin may call the API.
     const host = String(req.headers.host ?? '').replace(/:\d+$/, '');
-    if (!ALLOWED_HOSTS.has(host)) { logError('blocked', `request for host "${host}" (open http://localhost:${port} instead)`); return json(res, 403, { error: `Open Relay at http://localhost:${port}` }); }
     const url = new URL(req.url, 'http://localhost');
+    req.relayLocal = ALLOWED_HOSTS.has(host) && isLoopback(req.socket.remoteAddress);
+    if (!req.relayLocal) {
+      const gate = phoneGate(req, url);
+      if (gate) return gate(res);
+    }
     if (url.pathname.startsWith('/api/')) {
       if (req.method === 'POST' && req.headers['x-relay'] !== '1') { logError('blocked', `${req.url} without the X-Relay header (a browser extension or proxy may be stripping it)`); return json(res, 403, { error: 'Relay blocked this save because a header was missing. A browser extension or proxy may be removing it.' }); }
       if (req.method === 'POST' && url.pathname === '/api/claude-ai/import') return await importChats(req, res);
@@ -511,7 +578,7 @@ const server = http.createServer(async (req, res) => {
       const body = req.method === 'POST' ? await readBody(req) : {};
       return await (h === consoleTurn ? h : wrapErr(h))(req, res, body);
     }
-    const file = path.normalize(path.join(PUBLIC, url.pathname === '/' ? 'index.html' : url.pathname));
+    const file = path.normalize(path.join(PUBLIC, url.pathname === '/' ? 'index.html' : url.pathname === '/m' ? 'm.html' : url.pathname));
     if (!file.startsWith(PUBLIC) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); return res.end('Not found'); }
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-cache' });
     fs.createReadStream(file).pipe(res);
@@ -523,9 +590,15 @@ const server = http.createServer(async (req, res) => {
 });
 
 const port = Number(process.env.PORT ?? cfg().relay.port ?? 4317);
+// Phone access listens on every network card; the gate above still refuses anything not on Tailscale (or your LAN).
+const listenHost = phoneConfig(cfg().relay).enabled ? '0.0.0.0' : '127.0.0.1';
 process.on('unhandledRejection', (e) => logError('background', e));
-server.listen(port, '127.0.0.1', () => {
+server.listen(port, listenHost, () => {
   console.log(`Relay is running at http://localhost:${port}`);
+  if (listenHost !== '127.0.0.1') {
+    const st = phoneStatus();
+    console.log(st.urls.length ? `Phone: open ${st.urls.map((u) => u.url).join(' or ')} and pair with the code from Phone on your PC.` : 'Phone access is on, but no Tailscale address was found on this PC. Is Tailscale running?');
+  }
   try { rereadPasted(CLAUDE_AI_DIR, cfg().projects.map((p) => p.name)); } catch (e) { logError('re-reading pasted claude.ai notes', e); }
   try { refreshMemory(); } catch (e) { console.warn('Memory digest not built yet:', e.message); }
 });

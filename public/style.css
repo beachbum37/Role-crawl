@@ -353,3 +353,11 @@ body{padding-bottom:84px}
 .jr{gap:10px}
 .jr textarea{min-height:40px;padding:8px 12px;font-size:15px;line-height:1.4}
 .jr .crow .btn{min-height:36px;font-size:14px;padding:0 14px}
+
+/* phone pairing */
+.phoned{border:1px solid var(--line);border-radius:14px;padding:20px 22px;max-width:520px;width:calc(100% - 32px);background:var(--bg);color:var(--ink)}
+.phoned::backdrop{background:rgba(4,20,13,.45)}
+.phoned .hd{display:flex;align-items:center;gap:12px;margin-bottom:12px}.phoned .hd h2{flex:1}
+.phoned .code{font-size:40px;font-weight:800;letter-spacing:.25em}
+.phoned code{font-size:15px;font-weight:600;word-break:break-all}
+.phoned ol{margin:0;padding-left:20px}

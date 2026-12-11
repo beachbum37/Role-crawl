@@ -962,3 +962,30 @@ setInterval(() => {
   if (d !== lastDay) { lastDay = d; refreshAll(); } else { loadToday(); loadApprovals(); loadMail(); }
 }, 5 * 60 * 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshAll(); });
+
+// ---------- phone pairing ----------
+async function renderPhone() {
+  const st = await api('/api/phone');
+  const body = $('phbody');
+  if (!st.enabled || !st.listening) {
+    body.innerHTML = `<p>Phone access is off. To turn it on:</p><ol>
+      <li>Install Tailscale on this PC and on your phone, and sign both in to the same account.</li>
+      <li>In <code>config/relay.yaml</code>, set <code>phone:</code> <code>enabled: true</code>.</li>
+      <li>Restart Relay (close the Relay window, then run Start Relay.cmd). Windows may ask whether Node may use private networks: allow it.</li></ol>
+      <p class="muted">${st.enabled ? 'It is on in relay.yaml, but Relay was started before that. Restart Relay.' : 'Only paired phones on your Tailscale network can open Relay. Nothing is put on the public internet.'}</p>`;
+    return;
+  }
+  const left = st.code ? Math.max(1, Math.round((st.code.expires - Date.now()) / 60000)) : 0;
+  body.innerHTML = `
+    ${st.urls.length ? `<p>On your phone, open:</p>${st.urls.map((u) => `<code>${esc(u.url)}</code>${u.tailscale ? '' : ' <span class="muted">(your own Wi-Fi only)</span>'}`).join('<br>')}`
+      : '<p>No Tailscale address found on this PC. Is Tailscale running and signed in?</p>'}
+    ${st.code ? `<p>${st.urls.length ? "Then type" : "Type"} this code on the phone. It works once, for ${left} more minute${left === 1 ? '' : 's'}.</p><div class="code" aria-label="Pairing code">${esc(st.code.code)}</div>`
+      : '<p>Then pair it with a one-time code.</p>'}
+    <div class="crow"><button type="button" class="btn" id="phcode">${st.code ? 'New code' : 'Show a pairing code'}</button>
+      ${st.phones.length ? `<button type="button" class="btn ghost" id="phforget">Sign out all phones</button>` : ''}</div>
+    <p class="muted">${st.phones.length ? `${st.phones.length} phone${st.phones.length === 1 ? '' : 's'} paired${st.phones.map((p) => p.last_seen ? ` · last used ${shortDate(p.last_seen)}` : '').join('')}.` : 'No phones paired yet.'} On the phone, Share › Add to Home Screen makes Relay an app.</p>`;
+  $('phcode').onclick = async () => { await api('/api/phone/code', {}); renderPhone(); };
+  if ($('phforget')) $('phforget').onclick = async () => { if (confirm('Sign out every paired phone?')) { await api('/api/phone/forget', {}); renderPhone(); } };
+}
+$('phoneb').addEventListener('click', async () => { $('phoned').showModal(); await renderPhone(); });
+$('phclose').addEventListener('click', () => $('phoned').close());

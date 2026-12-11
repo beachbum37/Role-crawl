@@ -18,7 +18,7 @@
       <div class="projchips" id="projchips" aria-label="Projects"></div>
     </div>
     <div>
-      <div class="day nexthd"><span id="prihd">This week's priorities. Your tasks rank against these.</span><button type="button" class="hbtn" id="predit">Change</button><a href="#appr" class="apbadge" id="apbadge" hidden></a></div>
+      <div class="day nexthd"><span id="prihd">This week's priorities. Your tasks rank against these.</span><button type="button" class="hbtn" id="predit">Change</button><button type="button" class="hbtn" id="phoneb" aria-haspopup="dialog">Phone</button><a href="#appr" class="apbadge" id="apbadge" hidden></a></div>
       <div class="next" id="next"></div>
     </div>
   </div>
@@ -132,6 +132,10 @@
   <button class="btn ghost" type="button" id="fab" aria-controls="console" aria-expanded="false">Conversation</button>
 </form>
 <div class="toast" id="toast" role="alert" hidden></div>
+<dialog class="phoned" id="phoned" aria-labelledby="phh">
+  <div class="hd"><h2 id="phh">Relay on your phone</h2><button type="button" class="btn ghost" id="phclose">Close</button></div>
+  <div id="phbody" class="col"></div>
+</dialog>
 <aside class="drawer" id="console" aria-labelledby="ch" hidden>
   <div class="hd">
     <h2 id="ch">Ask Relay</h2>

@@ -58,6 +58,25 @@ To run the tests:
 npm test
 ```
 
+## Relay on your phone
+
+Relay can serve a phone version of itself at `/m`: this week's top three priorities as step-by-step sequences (**Projects**), or every open task grouped by kind of work (**Work Type**), with **Ask Relay** and the **Journal** at the bottom. Your PC does the work, so it must be on with Relay running. Nothing goes through a cloud service, and Relay is never put on the public internet.
+
+1. Install [Tailscale](https://tailscale.com/download) on your PC and your phone, and sign both in to the same account. Tailscale is a private, encrypted network between your own devices.
+2. In `config/relay.yaml`, set `enabled: true` under `phone:`, then restart Relay. If Windows asks whether Node.js may use networks, allow **private networks**. Your company's IT rules may decide whether Tailscale and this are allowed on a work PC.
+3. On the PC, click **Phone** at the top right of Relay, then **Show a pairing code**. It lists the address to open on the phone, such as `http://100.x.y.z:4317/m`.
+4. On the phone, open that address and type the six-digit code. The code works once and lasts 15 minutes. To make Relay an app, choose Share › **Add to Home Screen** (iPhone) or ⋮ › **Add to Home screen** (Android).
+
+How it stays private:
+- Relay answers only devices on your Tailscale network (`allow: tailscale`), opened by IP address or a name you list in `phone.hosts`. `allow: lan` also lets in devices on your own Wi-Fi, but that traffic isn't encrypted, so keep Tailscale where you can.
+- Each phone needs a pairing cookie. Five wrong codes cancel the code. **Phone › Sign out all phones** on the PC revokes every paired phone at once. Pairing and sign-outs are written to the Action log.
+- Don't use `tailscale serve` or `tailscale funnel` for Relay; open it by the PC's Tailscale address instead.
+
+On the phone:
+- **Weekly priorities.** The first time you open Relay in a new week, on the phone or on the PC, it asks for your top three, pre-filled with last week's. You can choose a colour for each one this week. The colour also follows the project in Work Type.
+- **Projects** shows each priority's next task in a card, with its work type and the project's latest AI sessions: claude.ai chats open in Claude, and Claude Code sessions continue in Ask Relay. Ticking a card's checkbox moves the next step up.
+- **Work Type** lists the kinds of work. Tap one to see its open tasks, coloured by this week's priorities (grey is outside the top three). Routines that an agent runs (`runs_as`) wait under **Projects at Review**.
+
 ## What's in this build
 
 Built on the four core objects: **People, Commitments, Routines, Permissions**. Role-specific content (the actuarial cycle, projects, rules) lives in `config/`, not in code.
@@ -139,7 +158,8 @@ lib/sessions.js      reads ~/.claude session files, actuarial filter, project cl
 lib/memory.js        builds the memory digest for the console
 lib/claude.js        runs the claude CLI and parses stream-json
 lib/db.js            SQLite schema and queries (people, commitments, routines, actions, log, ...)
-public/              the Today view (vanilla JS)
+public/              the Today view (vanilla JS); m.html, m.js, m.css are the phone page
+lib/phone.js         phone access (Tailscale/LAN check, pairing) and the phone's view
 config/              editable YAML
 data/                relay.db and memory.md (git-ignored)
 ```
