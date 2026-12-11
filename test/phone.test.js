@@ -121,7 +121,7 @@ test('server: phone page and the PC work; other hosts and non-Tailscale devices 
   const cfgDir = fresh();
   for (const f of fs.readdirSync(CONFIG)) fs.copyFileSync(path.join(CONFIG, f), path.join(cfgDir, f));
   const yml = path.join(cfgDir, 'relay.yaml');
-  fs.writeFileSync(yml, fs.readFileSync(yml, 'utf8').replace(/phone:\n  enabled: false/, 'phone:\n  enabled: true'));
+  fs.writeFileSync(yml, fs.readFileSync(yml, 'utf8').replace(/phone:\n  enabled: (true|false)/, 'phone:\n  enabled: true'));
   const port = 20000 + Math.floor(Math.random() * 20000);
   const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(ROOT, 'server.js')], {
     env: { ...process.env, RELAY_CONFIG_DIR: cfgDir, RELAY_DATA_DIR: fresh(), PORT: String(port), HOME: fresh() },

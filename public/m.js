@@ -8,7 +8,7 @@ const api = async (path, body) => {
   try {
     r = await fetch(path, body === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Relay': '1' }, body: JSON.stringify(body) });
   } catch {
-    throw new Error("Can't reach Relay. Is your PC on, with Relay and Tailscale running?");
+    throw new Error("Can't reach Relay. Is your PC on with Relay running, and is this phone on the same Wi-Fi?");
   }
   if (r.status === 401) throw new NeedsPairing();
   const j = await r.json().catch(() => ({}));

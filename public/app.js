@@ -968,17 +968,18 @@ async function renderPhone() {
   const st = await api('/api/phone');
   const body = $('phbody');
   if (!st.enabled || !st.listening) {
+    const lan = st.allow === 'lan';
     body.innerHTML = `<p>Phone access is off. To turn it on:</p><ol>
-      <li>Install Tailscale on this PC and on your phone, and sign both in to the same account.</li>
+      ${lan ? '<li>Put your phone on the same Wi-Fi as this PC.</li>' : '<li>Install Tailscale on this PC and on your phone, and sign both in to the same account.</li>'}
       <li>In <code>config/relay.yaml</code>, set <code>phone:</code> <code>enabled: true</code>.</li>
-      <li>Restart Relay (close the Relay window, then run Start Relay.cmd). Windows may ask whether Node may use private networks: allow it.</li></ol>
-      <p class="muted">${st.enabled ? 'It is on in relay.yaml, but Relay was started before that. Restart Relay.' : 'Only paired phones on your Tailscale network can open Relay. Nothing is put on the public internet.'}</p>`;
+      <li>Restart Relay (close the Relay window, then run Start Relay.cmd). If Windows asks whether Node.js may use networks, allow it.</li></ol>
+      <p class="muted">${st.enabled ? 'It is on in relay.yaml, but Relay was started before that. Restart Relay.' : lan ? 'Only paired phones on the same network can open Relay. Nothing is put on the public internet.' : 'Only paired phones on your Tailscale network can open Relay. Nothing is put on the public internet.'}</p>`;
     return;
   }
   const left = st.code ? Math.max(1, Math.round((st.code.expires - Date.now()) / 60000)) : 0;
   body.innerHTML = `
-    ${st.urls.length ? `<p>On your phone, open:</p>${st.urls.map((u) => `<code>${esc(u.url)}</code>${u.tailscale ? '' : ' <span class="muted">(your own Wi-Fi only)</span>'}`).join('<br>')}`
-      : '<p>No Tailscale address found on this PC. Is Tailscale running and signed in?</p>'}
+    ${st.urls.length ? `<p>On your phone, open:</p>${st.urls.map((u) => `<code>${esc(u.url)}</code>${u.tailscale ? ' <span class="muted">(Tailscale)</span>' : ''}`).join('<br>')}${st.allow === 'lan' ? '<p class="muted">The phone must be on the same Wi-Fi as this PC. If the page won\'t load, see "Phone won\'t connect" in the README.</p>' : ''}`
+      : st.allow === 'lan' ? '<p>This PC has no Wi-Fi or network address right now. Is it connected?</p>' : '<p>No Tailscale address found on this PC. Is Tailscale running and signed in?</p>'}
     ${st.code ? `<p>${st.urls.length ? "Then type" : "Type"} this code on the phone. It works once, for ${left} more minute${left === 1 ? '' : 's'}.</p><div class="code" aria-label="Pairing code">${esc(st.code.code)}</div>`
       : '<p>Then pair it with a one-time code.</p>'}
     <div class="crow"><button type="button" class="btn" id="phcode">${st.code ? 'New code' : 'Show a pairing code'}</button>

@@ -1,5 +1,5 @@
 // Relay: local Today view + Claude Code console. Binds to localhost only, unless phone access
-// is on (config/relay.yaml `phone:`): then paired phones on Tailscale (or your LAN) may reach it too.
+// is on (config/relay.yaml `phone:`): then paired phones on the same network (or Tailscale) may reach it too.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -597,7 +597,7 @@ server.listen(port, listenHost, () => {
   console.log(`Relay is running at http://localhost:${port}`);
   if (listenHost !== '127.0.0.1') {
     const st = phoneStatus();
-    console.log(st.urls.length ? `Phone: open ${st.urls.map((u) => u.url).join(' or ')} and pair with the code from Phone on your PC.` : 'Phone access is on, but no Tailscale address was found on this PC. Is Tailscale running?');
+    console.log(st.urls.length ? `Phone: open ${st.urls.map((u) => u.url).join(' or ')} and pair with the code from Phone on your PC.` : (phoneConfig(cfg().relay).allow === 'lan' ? 'Phone access is on, but this PC has no Wi-Fi or network address. Is it connected?' : 'Phone access is on, but no Tailscale address was found on this PC. Is Tailscale running?'));
   }
   try { rereadPasted(CLAUDE_AI_DIR, cfg().projects.map((p) => p.name)); } catch (e) { logError('re-reading pasted claude.ai notes', e); }
   try { refreshMemory(); } catch (e) { console.warn('Memory digest not built yet:', e.message); }

@@ -38,12 +38,12 @@ journal:
   draft_window_days: 14    # "Draft entries" looks at sessions moved in this window
   draft_max_sessions: 8
 
-# Relay on your phone (http://<this PC>:4317/m). Off by default; restart Relay after changing.
-# Only devices on your Tailscale network may connect, and each phone pairs once with a
-# six-digit code shown under Phone on the PC. Relay is never put on the public internet.
+# Relay on your phone (http://<this PC>:4317/m). Restart Relay after changing this.
+# The phone must be on the same Wi-Fi as this PC, and pairs once with a six-digit code
+# shown under Phone on the PC. Relay is never put on the public internet.
 phone:
-  enabled: false
-  allow: tailscale         # tailscale (recommended), or lan to also allow your own Wi-Fi (unencrypted)
+  enabled: true
+  allow: lan               # lan: devices on the same network as this PC (unencrypted); tailscale: Tailscale only
   hosts: []                # extra names you open it by, e.g. my-pc.tailnet-name.ts.net
 
 task_types: [Communication, Analysis, Review & selection, Data refresh, Decision]

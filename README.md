@@ -60,17 +60,22 @@ npm test
 
 ## Relay on your phone
 
-Relay can serve a phone version of itself at `/m`: this week's top three priorities as step-by-step sequences (**Projects**), or every open task grouped by kind of work (**Work Type**), with **Ask Relay** and the **Journal** at the bottom. Your PC does the work, so it must be on with Relay running. Nothing goes through a cloud service, and Relay is never put on the public internet.
+Relay can serve a phone version of itself at `/m`: this week's top three priorities as step-by-step sequences (**Projects**), or every open task grouped by kind of work (**Work Type**), with **Ask Relay** and the **Journal** at the bottom. Your PC does the work, so it must be on with Relay running. The phone reaches it over the Wi-Fi you're both on. Nothing goes through a cloud service, and Relay is never put on the public internet.
 
-1. Install [Tailscale](https://tailscale.com/download) on your PC and your phone, and sign both in to the same account. Tailscale is a private, encrypted network between your own devices.
-2. In `config/relay.yaml`, set `enabled: true` under `phone:`, then restart Relay. If Windows asks whether Node.js may use networks, allow **private networks**. Your company's IT rules may decide whether Tailscale and this are allowed on a work PC.
-3. On the PC, click **Phone** at the top right of Relay, then **Show a pairing code**. It lists the address to open on the phone, such as `http://100.x.y.z:4317/m`.
+1. Put your phone on the same Wi-Fi as the PC. A guest network usually won't work, because guest networks are kept apart from company PCs.
+2. Phone access is on in `config/relay.yaml` (`phone:` › `enabled: true`, `allow: lan`). Start or restart Relay. If Windows asks whether Node.js may use networks, choose **Allow**.
+3. On the PC, click **Phone** at the top right of Relay, then **Show a pairing code**. It lists the address to open on the phone, such as `http://192.168.1.23:4317/m`.
 4. On the phone, open that address and type the six-digit code. The code works once and lasts 15 minutes. To make Relay an app, choose Share › **Add to Home Screen** (iPhone) or ⋮ › **Add to Home screen** (Android).
 
+**Phone won't connect** (the page never loads):
+- **Windows Firewall.** If you clicked Cancel on the firewall question, or IT manages your firewall, incoming connections to Relay are blocked. On a managed work PC, allowing them may need IT; there's nothing Relay can do around that.
+- **Network type.** Windows blocks more on a network marked *Public*. Settings › Network & internet › Wi-Fi › your network › *Private network* allows it (this may also be locked by IT).
+- **Different networks.** Many office networks keep phones and PCs on separate Wi-Fi, or stop devices from seeing each other. Then same-Wi-Fi can't work there. It usually does at home.
+- **The address changed.** The PC can get a new address when it rejoins Wi-Fi. Open **Phone** on the PC again for the new one. A new address means pairing the phone again, and re-adding it to the home screen.
+
 How it stays private:
-- Relay answers only devices on your Tailscale network (`allow: tailscale`), opened by IP address or a name you list in `phone.hosts`. `allow: lan` also lets in devices on your own Wi-Fi, but that traffic isn't encrypted, so keep Tailscale where you can.
-- Each phone needs a pairing cookie. Five wrong codes cancel the code. **Phone › Sign out all phones** on the PC revokes every paired phone at once. Pairing and sign-outs are written to the Action log.
-- Don't use `tailscale serve` or `tailscale funnel` for Relay; open it by the PC's Tailscale address instead.
+- Relay answers only devices on the same private network as the PC (or on Tailscale), opened by IP address or a name you list in `phone.hosts`. Each phone needs a pairing cookie, and five wrong codes cancel the code. **Phone › Sign out all phones** on the PC revokes every paired phone. Pairing and sign-outs are written to the Action log.
+- Traffic on the Wi-Fi isn't encrypted, so others on the same network could see what Relay shows the phone. Use it on networks you trust. `allow: tailscale` (with [Tailscale](https://tailscale.com/download) on both devices) encrypts it and works away from the office, if IT allows Tailscale.
 
 On the phone:
 - **Weekly priorities.** The first time you open Relay in a new week, on the phone or on the PC, it asks for your top three, pre-filled with last week's. You can choose a colour for each one this week. The colour also follows the project in Work Type.
@@ -159,7 +164,7 @@ lib/memory.js        builds the memory digest for the console
 lib/claude.js        runs the claude CLI and parses stream-json
 lib/db.js            SQLite schema and queries (people, commitments, routines, actions, log, ...)
 public/              the Today view (vanilla JS); m.html, m.js, m.css are the phone page
-lib/phone.js         phone access (Tailscale/LAN check, pairing) and the phone's view
+lib/phone.js         phone access (same-network/Tailscale check, pairing) and the phone's view
 config/              editable YAML
 data/                relay.db and memory.md (git-ignored)
 ```
