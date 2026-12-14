@@ -24,3 +24,16 @@ my_names: []
 # Skip calendar entries that aren't meetings.
 min_attendees: 2           # counting you; 1-person blocks are skipped
 skip_subjects: [focus time, lunch, hold, blocked, ooo, out of office, commute, travel, do not book, dnb]
+
+# Claude memory: each summarised meeting also becomes an auto-generated Journal entry (title,
+# project, who led it, the two-sentence summary and the action items with their owners), so it
+# goes out with "Copy week for Claude memory" and feeds Ask Relay. false = cards only.
+journal: true
+
+# Otter recordings that match no Outlook meeting (an ad-hoc Teams call, a hallway chat you
+# recorded). Relay lists them from Otter, and keeps one as a work meeting when its title or Otter's
+# gist names a project, an actuarial keyword or a word below. The rest wait under "looked
+# personal" on the Meetings card, where "Add as work" takes one in.
+unscheduled: true
+unscheduled_every_minutes: 60   # one Otter listing per hour at most (Check meetings always lists)
+work_keywords: [actuarial, rate filing, reserves, pricing, underwriting, claims, loss ratio, indication]

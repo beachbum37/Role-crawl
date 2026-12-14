@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRelay } from '../lib/relay.js';
-import { keepMeeting, matchPerson, isMe, twoSentences, readOtterAnswer, otterArgs, otterPrompt } from '../lib/meetings.js';
+import { keepMeeting, matchPerson, isMe, twoSentences, readOtterAnswer, otterArgs, otterPrompt, otterListPrompt, readOtterList, matchCalendar } from '../lib/meetings.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CONFIG = path.join(ROOT, 'config');
@@ -80,7 +80,14 @@ test('meetings flow: add from calendar, file Otter, your items become tasks, oth
 
   const ans = readOtterAnswer({ found: true, otter_id: 'o1', summary: 'Kept factors. Memo Friday.', primary_speaker: 'Isaac Cho', speakers: [{ name: 'Isaac Cho', share: 70 }],
     action_items: [{ owner: 'J', text: 'Send Isaac the severity exhibit' }, { owner: 'Chandah', text: 'Pull the standard market counts' }] }, { people: r.peopleView(), myNames: r.myNames() });
-  assert.deepEqual(r.applyOtter(m.id, ans), { found: true, tasks: 1 });
+  assert.deepEqual(r.applyOtter(m.id, ans), { found: true, tasks: 1, journal: true });
+  // The summary goes into the Journal once, for Claude memory.
+  const j = r.db.journal().filter((e) => e.source === 'meeting:' + m.id);
+  assert.equal(j.length, 1);
+  assert.equal(j[0].day, '2026-12-10');
+  assert.equal(j[0].auto, 1);
+  assert.match(j[0].text, /^Meeting "BI severity limits review" at 10:00 AM \(BI\/PD limit severity\), led by Isaac Cho\. Kept factors\. Memo Friday\. Action items: Send Isaac the severity exhibit \(me\); Pull the standard market counts \(Chandah\)\.$/);
+  assert.equal(r.journalMeeting(m.id), false);
   let v = r.meetingsView()[0];
   assert.equal(v.status, 'ready');
   assert.equal(v.speaker, isaac);
@@ -144,7 +151,13 @@ test('server: Check meetings reads the calendar and asks Claude Code (Otter) for
   fs.writeFileSync(fake, `#!/usr/bin/env node
 let input = ''; process.stdin.on('data', (c) => { input += c; }); process.stdin.on('end', () => {
   const allowed = process.argv[process.argv.indexOf('--allowedTools') + 1];
-  const ans = allowed === 'mcp__claude_ai_Otter_ai' && /Pricing sync/.test(input)
+  const ans = allowed !== 'mcp__claude_ai_Otter_ai' ? { found: false, reason: 'unexpected call' }
+    : /^List /.test(input) ? { recordings: [
+        { otter_id: 'ot1', title: 'Pricing sync', start: process.env.MS, end: process.env.ME },
+        { otter_id: 'ot9', title: 'Severity tail check-in', start: process.env.ME, end: new Date(Date.parse(process.env.ME) + 15 * 60e3).toISOString(), gist: 'BI severity' },
+        { otter_id: 'ot8', title: 'Call with the vet', start: process.env.ME, end: new Date(Date.parse(process.env.ME) + 10 * 60e3).toISOString() } ] }
+    : /Otter recording id ot9/.test(input) ? { found: true, otter_id: 'ot9', summary: 'We checked the severity tail. J refits it Monday.', speakers: [], action_items: [] }
+    : /Pricing sync/.test(input)
     ? { found: true, otter_id: 'ot1', summary: 'We agreed the BI limit factors. Isaac shares the memo Friday.', primary_speaker: 'Isaac Cho', speakers: [{ name: 'Isaac Cho', share: 60 }], action_items: [{ owner: 'J', text: 'Send the exhibit to Isaac' }, { owner: 'Isaac Cho', text: 'Share the memo' }] }
     : { found: false, reason: 'unexpected call' };
   console.log(JSON.stringify({ type: 'system', subtype: 'init', session_id: 's1' }));
@@ -164,7 +177,7 @@ let input = ''; process.stdin.on('data', (c) => { input += c; }); process.stdin.
   createRelay({ configDir: cfgDir, dataDir }).db.addPerson({ name: 'Isaac Cho', trust_group: 'executive', verdict: 'nailed' });
   const port = 20000 + Math.floor(Math.random() * 20000);
   const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(ROOT, 'server.js')], {
-    env: { ...process.env, RELAY_CONFIG_DIR: cfgDir, RELAY_DATA_DIR: dataDir, PORT: String(port), HOME: dir },
+    env: { ...process.env, RELAY_CONFIG_DIR: cfgDir, RELAY_DATA_DIR: dataDir, PORT: String(port), HOME: dir, MS: start.toISOString(), ME: end.toISOString() },
   });
   try {
     await new Promise((res, rej) => {
@@ -176,11 +189,14 @@ let input = ''; process.stdin.on('data', (c) => { input += c; }); process.stdin.
     const post = (p, body) => fetch(`http://127.0.0.1:${port}${p}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Relay': '1' }, body: JSON.stringify(body) }).then((r) => r.json());
     const r = await post('/api/meetings/check', {});
     assert.equal(r.added, 1);
-    assert.equal(r.summarised, 1);
+    assert.deepEqual(r.otter, { added: 1, matched: 1, not_work: 1 });
+    assert.equal(r.summarised, 2);
     assert.equal(r.tasks, 1);
+    assert.equal(r.journal, 2);
     const g = await (await fetch(`http://127.0.0.1:${port}/api/meetings`)).json();
-    assert.equal(g.meetings.length, 1);
-    const m = g.meetings[0];
+    assert.deepEqual(g.meetings.map((x) => [x.subject, x.source]), [['Severity tail check-in', 'otter'], ['Pricing sync', 'outlook']]);
+    assert.deepEqual(g.not_work.map((x) => x.title), ['Call with the vet']);
+    const m = g.meetings[1];
     assert.equal(m.summary, 'We agreed the BI limit factors. Isaac shares the memo Friday.');
     assert.equal(m.speaker_name, 'Isaac Cho');
     assert.deepEqual(m.items.map((i) => i.owner_name), ['You', 'Isaac Cho']);
@@ -188,7 +204,45 @@ let input = ''; process.stdin.on('data', (c) => { input += c; }); process.stdin.
     assert.ok(today.open.some((t) => t.title === 'Send the exhibit to Isaac'));
     const mem = await (await fetch(`http://127.0.0.1:${port}/api/memory`)).text();
     assert.match(mem, /Recent meetings[\s\S]*Pricing sync[\s\S]*led by Isaac Cho/);
+    const journal = await (await fetch(`http://127.0.0.1:${port}/api/journal`)).json();
+    assert.deepEqual(journal.filter((e) => e.source?.startsWith('meeting:')).map((e) => e.text.split(' at ')[0]).sort(), ['Meeting "Pricing sync"', 'Meeting "Severity tail check-in"']);
+    assert.match(mem, /Journal[\s\S]*Meeting "Severity tail check-in"/);
   } finally {
     child.kill();
   }
+});
+
+test('Otter recordings off the calendar: matched ones are left alone, work ones added, the rest set aside', () => {
+  const r = mk();
+  const cal = [meeting(), meeting({ id: 'lunch', subject: 'Lunch', start: at(12), end: at(13) })];
+  r.addMeetings(cal);
+  const recs = readOtterList({ recordings: [
+    { otter_id: 'a', title: 'BI severity limits review', start: at(10, 2), end: at(10, 58), gist: '' },       // the Outlook meeting
+    { otter_id: 'b', title: 'Lunch chat', start: at(12, 5), end: at(12, 40) },                                // matches the skipped lunch
+    { otter_id: 'c', title: 'Quick call with Dana', start: at(14), end: at(14, 20), gist: 'Talked through the loss development triangles' },
+    { otter_id: 'd', title: 'Dentist', start: at(15), end: at(15, 15), gist: 'Rescheduled a cleaning' },
+    { otter_id: 'e', title: 'Later', start: at(17), end: at(18) },                                           // not over yet
+    { title: 'no id', start: at(9) },
+  ] }, NOW.getTime());
+  assert.deepEqual(recs.map((x) => x.otter_id), ['a', 'b', 'c', 'd']);
+  assert.equal(matchCalendar(recs[0], cal).id, cal[0].id);
+  assert.equal(matchCalendar(recs[2], cal), null);
+  assert.deepEqual(r.addOtterRecordings(recs, cal), { added: 1, matched: 2, not_work: 1 });
+  const c = r.db.meeting('otter:c');
+  assert.equal(c.source, 'otter');
+  assert.equal(c.otter_id, 'c');
+  assert.ok(c.project !== 'Other' && r.cfg().projects.some((p) => p.name === c.project)); // a project keyword matched
+  assert.equal(c.status, 'waiting');
+  assert.match(otterPrompt(c), /Otter recording id c/);
+  assert.deepEqual(r.notWorkRecordings().map((x) => x.title), ['Dentist']);
+  // Run again: nothing new.
+  assert.deepEqual(r.addOtterRecordings(recs, cal), { added: 0, matched: 2, not_work: 0 });
+  // Summarised: its journal entry says it wasn't on the calendar.
+  r.applyOtter('otter:c', readOtterAnswer({ found: true, otter_id: 'c', summary: 'Dana walks through the triangles. J reruns the tail factors.' }));
+  assert.match(r.db.journal().find((e) => e.source === 'meeting:otter:c').text, /; not on your calendar\)/);
+  // You can take a set-aside one in anyway.
+  r.addOtterAnyway('d');
+  assert.equal(r.db.meeting('otter:d').project, 'Other');
+  assert.deepEqual(r.notWorkRecordings(), []);
+  assert.match(otterListPrompt({ since: at(0), until: at(16) }), /Do not fetch transcripts/);
 });

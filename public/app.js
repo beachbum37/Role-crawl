@@ -1014,7 +1014,7 @@ function meetingCard(m) {
       <select data-mown="${i.id}" aria-label="Owner of: ${esc(i.text)}">${whoOpts(i.owner, i.owner_name && i.owner !== 'me' && i.owner == null ? 'Owner: ' + i.owner_name + ' (no card)' : 'No owner')}</select></li>`).join('')}</ul>`
     : m.status === 'ready' ? '<p class="muted" style="margin:0">No action items.</p>' : '';
   return `<article class="meet">
-    <div class="m"><span class="chip" style="background:${col(m.project)};color:#fff">${esc(m.project)}</span><span class="when">${esc(meetTime(m))}</span><button type="button" class="x" data-mhide="${esc(m.id)}" aria-label="Hide ${esc(m.subject)}" title="Hide this meeting">×</button></div>
+    <div class="m"><span class="chip" style="background:${col(m.project)};color:#fff">${esc(m.project)}</span><span class="when">${esc(meetTime(m))}</span>${m.source === 'otter' ? '<span class="tag" title="From Otter; not on your Outlook calendar">Not on calendar</span>' : ''}<button type="button" class="x" data-mhide="${esc(m.id)}" aria-label="Hide ${esc(m.subject)}" title="Hide this meeting">×</button></div>
     <h3>${esc(m.subject)}</h3>
     ${body}
     <div class="mspk"><label>Primary speaker <select data-mspk="${esc(m.id)}">${whoOpts(m.speaker, 'Not set')}</select></label>${otter}</div>
@@ -1032,17 +1032,26 @@ async function loadMeetings() {
   }
   const when = st.checked ? new Date(st.checked).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : 'not yet';
   $('mstat').textContent = `${st.busy ? 'Checking…' : 'Checked ' + when}${st.waiting ? ` · ${st.waiting} waiting for Otter` : ''}`;
+  const nw = M.not_work ?? [];
+  const skipped = nw.length ? `<details class="mnw"><summary>${nw.length} Otter ${nw.length === 1 ? 'recording' : 'recordings'} not on your calendar looked personal</summary><ul>${nw.map((r) => `<li>
+      <b>${esc(r.title)}</b> · ${esc(meetTime(r))}${r.gist ? `<br>${esc(r.gist)}` : ''}
+      <br><button type="button" class="lnk" data-madd="${esc(r.otter_id)}">Add as work</button></li>`).join('')}</ul></details>` : '';
   $('meetings').innerHTML = (st.error ? `<p class="err">${esc(st.error)}</p>` : '')
-    + (M.meetings.length ? M.meetings.map(meetingCard).join('') : '<p class="muted" style="margin:0">No meetings yet. They show up here after they end.</p>');
+    + (M.meetings.length ? M.meetings.map(meetingCard).join('') : '<p class="muted" style="margin:0">No meetings yet. They show up here after they end.</p>')
+    + skipped;
 }
 $('mcheck').addEventListener('click', async (ev) => {
   const b = ev.currentTarget;
   b.disabled = true; b.textContent = 'Checking…';
-  try { const r = await api('/api/meetings/check', {}); b.textContent = r.added || r.summarised ? `${r.added} new, ${r.summarised} summarised` : 'Nothing new'; }
+  try {
+    const r = await api('/api/meetings/check', {});
+    const added = r.added + (r.otter?.added ?? 0);
+    b.textContent = added || r.summarised ? `${added} new, ${r.summarised} summarised` : 'Nothing new';
+  }
   catch { b.textContent = 'Check meetings'; }
   b.disabled = false;
   setTimeout(() => { b.textContent = 'Check meetings'; }, 6000);
-  await loadMeetings(); loadToday(); loadPeople();
+  await loadMeetings(); loadToday(); loadPeople(); loadJournal();
 });
 $('meetings').addEventListener('change', async (ev) => {
   const el = ev.target;
@@ -1053,6 +1062,8 @@ $('meetings').addEventListener('change', async (ev) => {
 $('meetings').addEventListener('click', async (ev) => {
   const r = ev.target.closest('[data-mretry]');
   if (r) { await api('/api/meetings/retry', { id: r.dataset.mretry }); return loadMeetings(); }
+  const a = ev.target.closest('[data-madd]');
+  if (a) { a.disabled = true; await api('/api/meetings/add-otter', { otter_id: a.dataset.madd }); return loadMeetings(); }
   const h = ev.target.closest('[data-mhide]');
   if (h && confirm('Hide this meeting? Its action items stay where they are.')) { await api('/api/meetings/hide', { id: h.dataset.mhide }); loadMeetings(); }
 });

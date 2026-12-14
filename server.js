@@ -11,7 +11,7 @@ import { listSessions } from './lib/sessions.js';
 import { buildMemory, writeMemory } from './lib/memory.js';
 import { runClaude, consoleArgs, toClientEvent } from './lib/claude.js';
 import { readMail } from './lib/mail.js';
-import { readCalendar, otterArgs, otterPrompt, readOtterAnswer } from './lib/meetings.js';
+import { readCalendar, otterArgs, otterPrompt, readOtterAnswer, otterListPrompt, readOtterList } from './lib/meetings.js';
 import { importExport, loadImported, savePasted, loadPasted, rereadPasted } from './lib/claudeai.js';
 import { phoneConfig, phoneView, peerAllowed, hostAllowed, isLoopback, addresses, createPairing, newToken, hashToken, parseCookies, COOKIE } from './lib/phone.js';
 
@@ -306,15 +306,14 @@ setInterval(() => {
 // ---------- meetings: calendar titles, Otter transcripts (both read-only) ----------
 let meetBusy = null;
 let meetError = null;
-/** Ask Claude Code, with only the Otter connector's tools, to find and read one meeting's transcript. */
-async function otterLookup(m) {
+/** Run Claude Code with only the Otter connector's tools; resolves its JSON answer (or null). */
+async function otterAsk(input, purpose) {
   const c = cfg();
   let result = null, sid = null;
   const run = runClaude({
-    command: c.relay.claude?.command ?? 'claude', args: otterArgs(c), cwd: INTERNAL_DIR,
-    input: otterPrompt({ ...m, attendees: JSON.parse(m.attendees || '[]') }, { owner: c.relay.owner ?? 'the user', myNames: relay.myNames(), rules: rules(c) }),
+    command: c.relay.claude?.command ?? 'claude', args: otterArgs(c), cwd: INTERNAL_DIR, input,
     onEvent: (e) => {
-      if (e.session_id && !sid) { sid = e.session_id; db.addInternalRun(sid, 'otter-meeting'); }
+      if (e.session_id && !sid) { sid = e.session_id; db.addInternalRun(sid, purpose); }
       if (e.type === 'result') result = e;
     },
   });
@@ -322,11 +321,23 @@ async function otterLookup(m) {
   const { code, stderr } = await run.promise;
   clearTimeout(t);
   if (!result || result.is_error) throw new Error(result?.result || stderr.trim() || `claude exited with code ${code}`);
-  let ans;
-  try { ans = jsonIn(String(result.result), '{'); } catch { ans = { found: false, reason: 'Claude did not answer in the expected form.' }; }
+  try { return jsonIn(String(result.result), '{'); } catch { return null; }
+}
+/** Find and read one meeting's transcript. */
+async function otterLookup(m) {
+  const c = cfg();
+  const ans = await otterAsk(otterPrompt({ ...m, attendees: JSON.parse(m.attendees || '[]') }, { owner: c.relay.owner ?? 'the user', myNames: relay.myNames(), rules: rules(c) }), 'otter-meeting')
+    ?? { found: false, reason: 'Claude did not answer in the expected form.' };
   return readOtterAnswer(ans, { people: relay.peopleView(), myNames: relay.myNames() });
 }
-async function checkMeetings() {
+/** List the window's Otter recordings, to pick up work meetings that aren't on your calendar. */
+async function otterSweep(mc) {
+  const until = new Date();
+  const since = new Date(until.getTime() - Number(mc.lookback_days ?? 2) * 864e5);
+  const ans = await otterAsk(otterListPrompt({ since: since.toISOString(), until: until.toISOString(), owner: cfg().relay.owner ?? 'the user' }), 'otter-list');
+  return readOtterList(ans, until.getTime());
+}
+async function checkMeetings({ force = false } = {}) {
   const mc = cfg().meetings ?? {};
   if (!mc.enabled) throw new Error('Meetings are off. Set enabled: true in config/meetings.yaml.');
   if (meetBusy) return meetBusy;
@@ -335,16 +346,24 @@ async function checkMeetings() {
       const r = await readCalendar(mc, ROOT);
       const out = relay.addMeetings(r.meetings, r.me ?? {});
       db.setMeta('meetings_checked', new Date().toISOString());
+      // Otter recordings with no calendar entry: at most every unscheduled_every_minutes, or on a click.
+      let otter = null;
+      const every = Number(mc.unscheduled_every_minutes ?? 60);
+      const swept = Date.parse(db.meta('otter_swept') || 0) || 0;
+      if (mc.unscheduled !== false && (force || Date.now() - swept >= every * 60_000)) {
+        otter = relay.addOtterRecordings(await otterSweep(mc), r.meetings);
+        db.setMeta('otter_swept', new Date().toISOString());
+      }
       // Then look for transcripts, newest meetings first, a few per check.
-      let summarised = 0, tasks = 0;
+      let summarised = 0, tasks = 0, journal = 0;
       for (const m of db.waitingMeetings().slice(0, Number(mc.lookups_per_check ?? 3))) {
         const ans = await otterLookup(m);
         const res = relay.applyOtter(m.id, ans);
-        if (res.found) { summarised++; tasks += res.tasks; }
+        if (res.found) { summarised++; tasks += res.tasks; journal += res.journal ? 1 : 0; }
       }
       meetError = null;
-      if (out.added || summarised) refreshMemory();
-      return { ...out, summarised, tasks };
+      if (out.added || summarised || otter?.added) refreshMemory();
+      return { ...out, otter, summarised, tasks, journal };
     } catch (e) { meetError = e.message; throw e; } finally { meetBusy = null; }
   })();
   return meetBusy;
@@ -352,7 +371,8 @@ async function checkMeetings() {
 function meetingsStatus() {
   const mc = cfg().meetings ?? {};
   return { enabled: !!mc.enabled, checked: db.meta('meetings_checked') || null, error: meetError, busy: !!meetBusy,
-    every: Number(mc.check_every_minutes ?? 15), waiting: db.waitingMeetings().length };
+    every: Number(mc.check_every_minutes ?? 15), waiting: db.waitingMeetings().length,
+    unscheduled: mc.unscheduled !== false, swept: db.meta('otter_swept') || null };
 }
 setInterval(() => {
   const mc = cfg().meetings ?? {};
@@ -477,8 +497,9 @@ const routes = {
     json(res, 200, { ok: true, ...r });
   },
   'GET /api/mail': (req, res) => json(res, 200, mailStatus()),
-  'GET /api/meetings': (req, res) => json(res, 200, { status: meetingsStatus(), meetings: relay.meetingsView() }),
-  'POST /api/meetings/check': async (req, res) => json(res, 200, { ...(await checkMeetings()), status: meetingsStatus() }),
+  'GET /api/meetings': (req, res) => json(res, 200, { status: meetingsStatus(), meetings: relay.meetingsView(), not_work: relay.notWorkRecordings() }),
+  'POST /api/meetings/check': async (req, res) => json(res, 200, { ...(await checkMeetings({ force: true })), status: meetingsStatus() }),
+  'POST /api/meetings/add-otter': (req, res, b) => { const r = relay.addOtterAnyway(b.otter_id); refreshMemory(); ok(res, r); },
   'POST /api/meetings/speaker': (req, res, b) => { relay.setMeetingSpeaker(String(b.id), b.who ?? null); refreshMemory(); ok(res); },
   'POST /api/meetings/item-owner': (req, res, b) => { relay.setMeetingItemOwner(Number(b.id), b.who ?? null); refreshMemory(); ok(res); },
   'POST /api/meetings/item-done': (req, res, b) => { relay.setMeetingItemDone(Number(b.id), !!b.done); ok(res); },
