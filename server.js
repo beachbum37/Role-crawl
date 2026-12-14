@@ -598,6 +598,11 @@ const routes = {
     db.addJournal({ day: todayKey(), text });
     ok(res, { added: 1, checked: noteCheckedOff() });
   },
+  'POST /api/done/copied': (req, res, b) => {
+    const n = db.markCommitmentsCopied([].concat(b.ids ?? [])) + db.markRoutinesCopied([].concat(b.routines ?? []));
+    if (n) db.log({ actor: 'you', event: 'checked tasks copied to Claude memory', detail: `${n} ${n === 1 ? 'task' : 'tasks'}` });
+    ok(res, { copied: n });
+  },
   'POST /api/journal/delete': (req, res, b) => ok(res, { deleted: db.deleteJournal(Number(b.id)) }),
   'POST /api/journal/draft': async (req, res) => json(res, 200, await draftJournal()),
   'POST /api/people': (req, res, b) => {

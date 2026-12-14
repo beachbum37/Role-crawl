@@ -73,7 +73,7 @@ function renderTasks() {
     return `<div class="ty"><h3>${esc(ty)}<span>${items.filter((x) => x.st.k !== 'done').length} open</span></h3>` + items.map((x) => {
       const done = x.st.k === 'done';
       const isC = x.kind === 'commitment';
-      const sub = [x.project, x.person ? 'with ' + x.person : null, x.note, x.runs_as ? 'runs as ' + x.runs_as : null, x.custom ? 'added in Relay' : null].filter(Boolean).map(esc).join(' · ');
+      const sub = [x.project, x.last_week ? 'last week, not copied yet' : null, x.person ? 'with ' + x.person : null, x.note, x.runs_as ? 'runs as ' + x.runs_as : null, x.custom ? 'added in Relay' : null].filter(Boolean).map(esc).join(' · ');
       const status = done ? '' : x.st.k === 'mine' ? (x.st.pri !== undefined ? `<span class="st pr">${esc(x.st.l)}</span>` : '') : `<span class="st ${x.st.k}">${esc(x.st.l)}</span>`;
       return `<label class="task${done ? ' done' : ''}"><input type="checkbox" data-kind="${x.kind}" data-id="${esc(x.id)}" data-period="${esc(x.period ?? '')}"${done ? ' checked' : ''}>`
         + `<span class="rk" style="background:${done ? 'var(--gray)' : col(x.project)}">${x.rank ?? '✓'}</span>`
@@ -85,7 +85,27 @@ function renderTasks() {
         + '</label>';
     }).join('') + '</div>';
   }).join('');
+  const toCopy = T.done.filter((x) => !x.copied);
+  $('dfoot').hidden = !T.done.length;
+  $('dcopy').disabled = !toCopy.length;
+  $('dcopy').textContent = toCopy.length ? `Copy ${toCopy.length} checked ${toCopy.length === 1 ? 'task' : 'tasks'} for Claude memory` : 'Checked tasks copied';
 }
+// This week's checked tasks as one list of facts for Claude memory. Copied ones leave the list
+// once the week is over; ones you haven't copied stay until you do.
+$('dcopy').addEventListener('click', async () => {
+  const items = T.done.filter((x) => !x.copied);
+  if (!items.length) return;
+  const n = new Date();
+  const monday = new Date(n.getFullYear(), n.getMonth(), n.getDate() - ((n.getDay() + 6) % 7));
+  const text = [`Work I finished in Relay, week of ${monday.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}. Add each one to your memory about my work.`, '',
+    ...items.map((x) => `- ${x.title}${x.project ? ` (${x.project})` : ''}${x.done_at ? ', done ' + new Date(x.done_at).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }) : ''}.`)].join('\n');
+  try { await navigator.clipboard.writeText(text); }
+  catch { flash($('dmsg'), 'Could not copy. Allow clipboard access for this page and try again.'); return; }
+  await api('/api/done/copied', { ids: items.filter((x) => x.kind === 'commitment').map((x) => x.id),
+    routines: items.filter((x) => x.kind === 'routine').map((x) => ({ id: x.id, period: x.period })) });
+  await loadToday();
+  flash($('dmsg'), `Copied ${items.length}. Paste into a Claude chat. They stay here until the week ends.`);
+});
 
 $('types').addEventListener('change', async (ev) => {
   const el = ev.target;

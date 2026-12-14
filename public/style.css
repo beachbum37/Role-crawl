@@ -388,3 +388,7 @@ body{padding-bottom:84px}
 .mnw li b{color:var(--ink,inherit);font-weight:600}
 .mnw .lnk{border:0;background:none;padding:0;color:var(--emd);text-decoration:underline;cursor:pointer;font-size:13px}
 .meets .err{color:var(--pk);margin:0;font-size:14px}
+
+/* checked tasks -> Claude memory */
+.dfoot{display:flex;flex-direction:column;gap:6px;align-items:flex-start;margin-top:10px}
+.dfoot p{margin:0;font-size:13px}
