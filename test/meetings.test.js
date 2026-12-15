@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRelay } from '../lib/relay.js';
-import { keepMeeting, matchPerson, isMe, twoSentences, readOtterAnswer, otterArgs, otterPrompt, otterListPrompt, readOtterList, matchCalendar } from '../lib/meetings.js';
+import { keepMeeting, matchPerson, isMe, twoSentences, readOtterAnswer, otterArgs, otterPrompt, otterListPrompt, readOtterList, matchCalendar, isOneOnOne, titleKeywords, prepQuestion } from '../lib/meetings.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CONFIG = path.join(ROOT, 'config');
@@ -245,4 +245,55 @@ test('Otter recordings off the calendar: matched ones are left alone, work ones 
   assert.equal(r.db.meeting('otter:d').project, 'Other');
   assert.deepEqual(r.notWorkRecordings(), []);
   assert.match(otterListPrompt({ since: at(0), until: at(16) }), /Do not fetch transcripts/);
+});
+
+test('meeting prep: a Communication task for each group meeting in the next week, not one-on-ones', () => {
+  const dataDir = fresh();
+  const r = createRelay({ configDir: CONFIG, dataDir, now: () => NOW }); // Thu Dec 10, 4 PM
+  const day = (d, h) => new Date(2026, 11, d, h).toISOString();
+  const three = [{ name: 'Isaac Cho', email: 'isaac@x.com' }, { name: 'Dana Ruiz', email: 'dana@x.com' }, { name: 'J', email: 'j@x.com' }];
+  const cal = [
+    meeting({ id: 'p1@' + day(14, 10), subject: 'Weekly sync: BI severity limits', start: day(14, 10), end: day(14, 11), attendees: three }),
+    meeting({ id: 'p2@' + day(11, 9), subject: 'Isaac / J 1:1', start: day(11, 9), end: day(11, 10), organizer: 'Isaac Cho', organizer_email: 'isaac@x.com', attendees: [three[0], three[2]] }),
+    meeting({ id: 'p3@' + day(12, 9), subject: 'Focus time', start: day(12, 9), end: day(12, 11), attendees: three }),
+    meeting({ id: 'p4@' + day(15, 9), subject: 'Loss development review', start: day(15, 9), end: day(15, 10), attendees: three, declined: true }),
+    meeting({ id: 'p5@' + day(19, 9), subject: 'Too far out', start: day(19, 9), end: day(19, 10), attendees: three }),
+    meeting(), // already over: summaries, not prep
+  ];
+  assert.ok(isOneOnOne(cal[1]) && !isOneOnOne(cal[0]));
+  assert.ok(!isOneOnOne({ ...cal[1], attendees: [three[2], { name: 'Actuarial Team', group: true }] })); // a distribution list is a group
+  assert.deepEqual(r.prepMeetings(cal), { added: 1, updated: 0, removed: 0 });
+  const t = r.db.commitments().find((c) => c.source === 'prep');
+  assert.equal(t.title, 'Prep for Weekly sync: BI severity limits');
+  assert.equal(t.type, 'Communication');
+  assert.equal(t.project, 'BI/PD limit severity');
+  assert.match(t.reason, /^Meeting Mon, Dec 14, 10:00 AM · 3 invited$/);
+  assert.match(t.ask, /^Prep me for "Weekly sync: BI severity limits" \(Monday, Dec 14, 10:00 AM, with Isaac Cho, Dana Ruiz, J\)\. Keywords: BI, severity, limits\./);
+  assert.equal(r.today().open.find((x) => x.id === t.id).ask, t.ask); // the link's question reaches the page
+  assert.deepEqual(r.prepMeetings(cal), { added: 0, updated: 0, removed: 0 }); // once per meeting
+
+  // Moved within the same series id: the task follows. Cancelled: the open task goes.
+  const moved = [{ ...cal[0], start: day(14, 13), end: day(14, 14) }];
+  assert.deepEqual(r.prepMeetings(moved), { added: 0, updated: 1, removed: 0 });
+  assert.match(r.db.commitment(t.id).reason, /1:00 PM/);
+  assert.deepEqual(r.prepMeetings([{ ...moved[0], canceled: true }]), { added: 0, updated: 0, removed: 1 });
+  assert.ok(!r.db.commitment(t.id));
+
+  // A ticked prep task stays ticked; an open one goes once the meeting has started.
+  r.prepMeetings(cal);
+  const t2 = r.db.commitments().find((c) => c.source === 'prep');
+  const later = createRelay({ configDir: CONFIG, dataDir, now: () => new Date(2026, 11, 14, 10, 30) });
+  assert.deepEqual(later.prepMeetings([]), { added: 0, updated: 0, removed: 1 });
+  r.prepMeetings(cal);
+  const t3 = r.db.commitments().find((c) => c.source === 'prep');
+  r.db.setCommitmentDone(t3.id, true);
+  assert.equal(later.prepMeetings([]).removed, 0);
+  assert.ok(r.db.commitment(t3.id) && !r.db.commitment(t2.id));
+});
+
+test('meeting titles as keywords', () => {
+  assert.deepEqual(titleKeywords('RE: Weekly sync - BI/PD limit severity'), ['BI/PD', 'limit', 'severity']);
+  assert.deepEqual(titleKeywords('Check-in'), ['Check-in']);
+  assert.deepEqual(titleKeywords('Sync'), ['Sync']);
+  assert.match(prepQuestion({ subject: 'Bottom-line forecast walkthrough', start: at(10), attendees: [] }), /^Prep me for "Bottom-line forecast walkthrough" \(Thursday, Dec 10, 10:00 AM\)\. Keywords: Bottom-line, forecast, walkthrough\./);
 });

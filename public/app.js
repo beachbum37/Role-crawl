@@ -83,6 +83,7 @@ function renderTasks() {
         + `<span class="rk" style="background:${done ? 'var(--gray)' : col(x.project)}">${x.rank ?? '✓'}</span>`
         + `<span class="b">${esc(x.title)}<span class="w">${sub}</span>`
         + (x.source === 'mail' && x.reason ? `<span class="why">✉ ${esc(x.reason)}${x.mail_count > 1 ? ` · ${x.mail_count - 1} more in thread` : ''}${done ? '' : ` <button type="button" class="np" data-np="${esc(x.id)}">Not a priority</button>`}</span>` : '')
+        + (x.source === 'prep' && x.ask ? `<span class="why">📅 ${esc(x.reason ?? '')}${done ? '' : ` <button type="button" class="np" data-prep="${esc(x.id)}" title="Opens a new Ask Relay conversation that searches what Relay remembers, using the meeting title as keywords">Ask Relay to prep</button>`}</span>` : '')
         + `${status}</span>`
         + (isC && !done ? `<span class="ord"><button type="button" data-move="-1" data-id="${esc(x.id)}" aria-label="Move up" title="${moveTip(x, -1)}"${canMove(x, -1) ? '' : ' disabled'}>▲</button><button type="button" data-move="1" data-id="${esc(x.id)}" aria-label="Move down" title="${moveTip(x, 1)}"${canMove(x, 1) ? '' : ' disabled'}>▼</button></span>` : '')
         + (isC || x.custom ? `<button type="button" class="x" data-del="${esc(x.id)}" data-kind="${x.kind}" aria-label="Delete ${esc(x.title)}" title="Delete">×</button>` : '')
@@ -118,6 +119,16 @@ $('types').addEventListener('change', async (ev) => {
   loadToday();
 });
 $('types').addEventListener('click', async (ev) => {
+  const pr = ev.target.closest('[data-prep]');
+  if (pr) {
+    ev.preventDefault();
+    const t = T.open.find((x) => x.id === pr.dataset.prep);
+    if (!t?.ask) return;
+    setThread(null); // a blank conversation
+    openDrawer();
+    $('cp').value = t.ask;
+    return send();
+  }
   const np = ev.target.closest('[data-np]');
   if (np) { ev.preventDefault(); await api('/api/mail/not-priority', { id: np.dataset.np }); loadMail(); return loadToday(); }
   const mv = ev.target.closest('[data-move]');
@@ -498,6 +509,7 @@ $('ideas').addEventListener('click', async (ev) => {
 // Entries copy out as facts for Claude's memory. Once copied, an entry leaves this list the next
 // morning (the server marks it hidden); Ask Relay's memory keeps it.
 let journalAll = [];
+const isMeetingEntry = (e) => String(e.source ?? '').startsWith('meeting:');
 let showEarlier = false;
 const longDate = (day) => new Date(day + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 const asFact = (text) => {
@@ -506,8 +518,11 @@ const asFact = (text) => {
   return /[.!?]$/.test(t) ? t : t + '.';
 };
 function renderJournal() {
-  const visible = journalAll.filter((e) => showEarlier || !e.hidden);
-  const hidden = journalAll.filter((e) => e.hidden).length;
+  // Meeting summaries are filed in the Journal behind the scenes: not listed here, but they go
+  // out with Copy week (and Ask Relay remembers them).
+  const own = journalAll.filter((e) => !isMeetingEntry(e));
+  const visible = own.filter((e) => showEarlier || !e.hidden);
+  const hidden = own.filter((e) => e.hidden).length;
   $('journal').innerHTML = visible.map((e) => `<div class="je${e.hidden ? ' old' : ''}"><div class="d">${esc(shortDate(e.day))}${e.auto ? '<span class="ag">Auto-generated</span>' : ''}`
     + `<button type="button" class="x" data-jdel="${e.id}" aria-label="Delete entry" title="Delete" style="margin-left:auto;border:0;background:transparent;color:var(--mute)">×</button></div><p>${esc(e.text)}</p></div>`).join('')
     || `<p class="muted" style="margin:0">${hidden ? 'Nothing new today. Earlier entries are in your Claude memory.' : 'No entries yet. Write one, or draft them from your recent sessions.'}</p>`;
@@ -533,10 +548,12 @@ $('journal').addEventListener('click', async (ev) => {
 $('jweek').addEventListener('click', async () => {
   const since = new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10);
   const week = journalAll.filter((e) => e.day >= since).sort((a, b) => a.day.localeCompare(b.day) || a.id - b.id);
-  if (!week.length) { flash($('jmsg'), 'No journal entries in the last 7 days.'); return; }
+  if (!week.length) { flash($('jmsg'), 'No journal entries or meeting summaries in the last 7 days.'); return; }
   const text = [`Facts from my work journal in Relay, ${longDate(week[0].day)} to ${longDate(week.at(-1).day)}. Add each one to your memory about me.`, '',
     ...week.map((e) => `- ${longDate(e.day)}: ${asFact(e.text)}`)].join('\n');
-  return copyForMemory(text, week.map((e) => e.id), `Copied ${week.length} ${week.length === 1 ? 'fact' : 'facts'}. Paste into a Claude chat, or bring them in with the memory import skill. They leave the Journal tomorrow.`);
+  const meets = week.filter(isMeetingEntry).length;
+  const n = `${week.length} ${week.length === 1 ? 'fact' : 'facts'}${meets ? `, ${meets} of them from meetings` : ''}`;
+  return copyForMemory(text, week.map((e) => e.id), `Copied ${n}. Paste into a Claude chat, or bring them in with the memory import skill. They leave the Journal tomorrow.`);
 });
 // The text box grows with what's in it, so a page of drafts is all visible at once.
 // It starts as one line; Save shows only once there is something to save.

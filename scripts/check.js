@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRelay } from '../lib/relay.js';
 import { readMail } from '../lib/mail.js';
-import { readCalendar, keepMeeting } from '../lib/meetings.js';
+import { readCalendar, keepMeeting, prepDays, prepVerdict } from '../lib/meetings.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CONFIG = process.env.RELAY_CONFIG_DIR ?? path.join(ROOT, 'config');
@@ -71,12 +71,20 @@ const gc = c.meetings ?? {};
 console.log(`\nMeetings (${gc.enabled ? 'on' : 'off'} in config/meetings.yaml; source: ${gc.source ?? 'outlook'}). Reading only, nothing is saved.\n`);
 try {
   const r = await readCalendar(gc, ROOT);
-  const kept = r.meetings.filter((m) => keepMeeting(m, gc).keep);
-  ok(`Read ${r.meetings.length} calendar entries that ended in the last ${gc.lookback_days ?? 2} days; ${kept.length} count as meetings`);
+  const ended = r.meetings.filter((m) => Date.parse(m.end) <= Date.now());
+  const kept = ended.filter((m) => keepMeeting(m, gc).keep);
+  ok(`Read ${ended.length} calendar entries that ended in the last ${gc.lookback_days ?? 2} days; ${kept.length} count as meetings`);
   for (const m of kept.slice(0, 12)) console.log(`   + ${new Date(m.start).toLocaleString()}  ${m.subject}  (${[].concat(m.attendees ?? []).length} people)`);
   const skips = {};
-  for (const m of r.meetings) { const v = keepMeeting(m, gc); if (!v.keep) skips[v.skip] = (skips[v.skip] ?? 0) + 1; }
-  if (Object.keys(skips).length) console.log('\n  Skipped: ' + Object.entries(skips).map(([k, n]) => `${n} ${k}`).join(', '));
+  for (const m of ended) { const v = keepMeeting(m, gc); if (!v.keep) skips[v.skip] = (skips[v.skip] ?? 0) + 1; }
+  if (prepDays(gc)) {
+    // Every upcoming entry Outlook gave us, and why it does or doesn't get a prep task.
+    const ahead = r.meetings.filter((m) => Date.parse(m.start) > Date.now()).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+    const v = ahead.map((m) => ({ m, ...prepVerdict(m, gc) }));
+    ok(`Meeting prep: read ${ahead.length} calendar entries in the next ${prepDays(gc)} days; ${v.filter((x) => x.prep).length} would get a prep task`);
+    for (const x of v) console.log(`   ${x.prep ? "+" : "-"} ${new Date(x.m.start).toLocaleString()}  ${x.m.subject}  · ${x.why}`);
+    if (!ahead.length) console.log('   Outlook returned nothing upcoming. Is the meeting on your own default calendar (not a shared or second mailbox\'s)? Did you pull the latest scripts/outlook-calendar.ps1?');
+  }
 } catch (e) { (gc.enabled ? bad : note)(e.message); if (gc.enabled) problems++; }
 const ml = process.platform === 'win32'
   ? spawnSync(`"${cmd}" mcp list`, { encoding: 'utf8', shell: true, timeout: 60000, windowsHide: true })

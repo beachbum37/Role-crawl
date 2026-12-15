@@ -1,7 +1,8 @@
-# Reads meetings that have ended from classic Outlook's calendar and prints them as JSON for Relay.
+# Reads meetings from classic Outlook's calendar (the last -Days, and the next -Ahead for meeting
+# prep) and prints them as JSON for Relay.
 # READ-ONLY: it never creates, changes, accepts, declines or deletes any calendar item.
 # Run by Relay with Windows PowerShell 5.1 (powershell.exe), which can talk to Outlook.
-param([int]$Days = 2, [int]$Max = 100)
+param([int]$Days = 2, [int]$Ahead = 0, [int]$Max = 200)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
@@ -36,15 +37,16 @@ function Email($entry) {
   return $email
 }
 
-# Meetings that started in the window and have already ended. Recurring meetings need
+# Meetings that start in the window: the last -Days (for summaries) and the next -Ahead (for
+# prep). Relay sorts out which have ended. Recurring meetings need
 # IncludeRecurrences, which only works on a list sorted by Start before Restrict.
 $now = Get-Date
 $since = $now.AddDays(-$Days).ToString('g')
-$until = $now.ToString('g')
+$until = $now.AddDays($Ahead).ToString('g')
 $items = $cal.Items
 $items.Sort('[Start]')
 $items.IncludeRecurrences = $true
-$found = $items.Restrict("[Start] >= '$since' AND [End] <= '$until'")
+$found = $items.Restrict("[Start] >= '$since' AND [Start] <= '$until'")
 
 $out = New-Object System.Collections.ArrayList
 foreach ($a in $found) {
@@ -54,7 +56,9 @@ foreach ($a in $found) {
     $people = New-Object System.Collections.ArrayList
     foreach ($r in $a.Recipients) {
       if ($r.Type -eq 3) { continue }   # 3 = a room or resource
-      [void]$people.Add([ordered]@{ name = $r.Name; email = (Email $r.AddressEntry); optional = ($r.Type -eq 2) })
+      # A distribution list (Exchange 1, Outlook contact group 11) stands for several people.
+      $grp = $false; try { $grp = @(1, 11) -contains [int]$r.AddressEntry.AddressEntryUserType } catch {}
+      [void]$people.Add([ordered]@{ name = $r.Name; email = (Email $r.AddressEntry); optional = ($r.Type -eq 2); group = $grp })
     }
     $org = $null; $orgEmail = $null
     try { $oe = $a.GetOrganizer(); if ($oe) { $org = $oe.Name; $orgEmail = Email $oe } } catch { $org = $a.Organizer }
