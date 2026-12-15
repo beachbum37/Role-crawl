@@ -345,6 +345,7 @@ async function checkMeetings({ force = false } = {}) {
     try {
       const r = await readCalendar(mc, ROOT);
       const out = relay.addMeetings(r.meetings, r.me ?? {});
+      const prep = relay.prepMeetings(r.meetings);
       db.setMeta('meetings_checked', new Date().toISOString());
       // Otter recordings with no calendar entry: at most every unscheduled_every_minutes, or on a click.
       let otter = null;
@@ -362,8 +363,8 @@ async function checkMeetings({ force = false } = {}) {
         if (res.found) { summarised++; tasks += res.tasks; journal += res.journal ? 1 : 0; }
       }
       meetError = null;
-      if (out.added || summarised || otter?.added) refreshMemory();
-      return { ...out, otter, summarised, tasks, journal };
+      if (out.added || summarised || otter?.added || prep.added) refreshMemory();
+      return { ...out, prep, otter, summarised, tasks, journal };
     } catch (e) { meetError = e.message; throw e; } finally { meetBusy = null; }
   })();
   return meetBusy;

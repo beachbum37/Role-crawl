@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRelay } from '../lib/relay.js';
 import { readMail } from '../lib/mail.js';
-import { readCalendar, keepMeeting } from '../lib/meetings.js';
+import { readCalendar, keepMeeting, isOneOnOne, prepDays } from '../lib/meetings.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CONFIG = process.env.RELAY_CONFIG_DIR ?? path.join(ROOT, 'config');
@@ -71,11 +71,18 @@ const gc = c.meetings ?? {};
 console.log(`\nMeetings (${gc.enabled ? 'on' : 'off'} in config/meetings.yaml; source: ${gc.source ?? 'outlook'}). Reading only, nothing is saved.\n`);
 try {
   const r = await readCalendar(gc, ROOT);
-  const kept = r.meetings.filter((m) => keepMeeting(m, gc).keep);
-  ok(`Read ${r.meetings.length} calendar entries that ended in the last ${gc.lookback_days ?? 2} days; ${kept.length} count as meetings`);
+  const ended = r.meetings.filter((m) => Date.parse(m.end) <= Date.now());
+  const kept = ended.filter((m) => keepMeeting(m, gc).keep);
+  ok(`Read ${ended.length} calendar entries that ended in the last ${gc.lookback_days ?? 2} days; ${kept.length} count as meetings`);
   for (const m of kept.slice(0, 12)) console.log(`   + ${new Date(m.start).toLocaleString()}  ${m.subject}  (${[].concat(m.attendees ?? []).length} people)`);
   const skips = {};
-  for (const m of r.meetings) { const v = keepMeeting(m, gc); if (!v.keep) skips[v.skip] = (skips[v.skip] ?? 0) + 1; }
+  for (const m of ended) { const v = keepMeeting(m, gc); if (!v.keep) skips[v.skip] = (skips[v.skip] ?? 0) + 1; }
+  if (prepDays(gc)) {
+    const ahead = r.meetings.filter((m) => Date.parse(m.start) > Date.now() && keepMeeting(m, gc).keep);
+    const prep = ahead.filter((m) => !isOneOnOne(m));
+    ok(`Meeting prep: ${prep.length} group meetings in the next ${prepDays(gc)} days would get a prep task (${ahead.length - prep.length} one-on-ones left out)`);
+    for (const m of prep.slice(0, 12)) console.log(`   + ${new Date(m.start).toLocaleString()}  Prep for ${m.subject}`);
+  }
   if (Object.keys(skips).length) console.log('\n  Skipped: ' + Object.entries(skips).map(([k, n]) => `${n} ${k}`).join(', '));
 } catch (e) { (gc.enabled ? bad : note)(e.message); if (gc.enabled) problems++; }
 const ml = process.platform === 'win32'

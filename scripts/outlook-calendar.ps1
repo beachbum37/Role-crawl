@@ -1,7 +1,8 @@
-# Reads meetings that have ended from classic Outlook's calendar and prints them as JSON for Relay.
+# Reads meetings from classic Outlook's calendar (the last -Days, and the next -Ahead for meeting
+# prep) and prints them as JSON for Relay.
 # READ-ONLY: it never creates, changes, accepts, declines or deletes any calendar item.
 # Run by Relay with Windows PowerShell 5.1 (powershell.exe), which can talk to Outlook.
-param([int]$Days = 2, [int]$Max = 100)
+param([int]$Days = 2, [int]$Ahead = 0, [int]$Max = 200)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
@@ -36,15 +37,16 @@ function Email($entry) {
   return $email
 }
 
-# Meetings that started in the window and have already ended. Recurring meetings need
+# Meetings that start in the window: the last -Days (for summaries) and the next -Ahead (for
+# prep). Relay sorts out which have ended. Recurring meetings need
 # IncludeRecurrences, which only works on a list sorted by Start before Restrict.
 $now = Get-Date
 $since = $now.AddDays(-$Days).ToString('g')
-$until = $now.ToString('g')
+$until = $now.AddDays($Ahead).ToString('g')
 $items = $cal.Items
 $items.Sort('[Start]')
 $items.IncludeRecurrences = $true
-$found = $items.Restrict("[Start] >= '$since' AND [End] <= '$until'")
+$found = $items.Restrict("[Start] >= '$since' AND [Start] <= '$until'")
 
 $out = New-Object System.Collections.ArrayList
 foreach ($a in $found) {

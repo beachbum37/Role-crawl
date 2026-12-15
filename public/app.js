@@ -84,6 +84,7 @@ function renderTasks() {
         + `<span class="rk" style="background:${done ? 'var(--gray)' : col(x.project)}">${x.rank ?? '✓'}</span>`
         + `<span class="b">${esc(x.title)}<span class="w">${sub}</span>`
         + (x.source === 'mail' && x.reason ? `<span class="why">✉ ${esc(x.reason)}${x.mail_count > 1 ? ` · ${x.mail_count - 1} more in thread` : ''}${done ? '' : ` <button type="button" class="np" data-np="${esc(x.id)}">Not a priority</button>`}</span>` : '')
+        + (x.source === 'prep' && x.ask ? `<span class="why">📅 ${esc(x.reason ?? '')}${done ? '' : ` <button type="button" class="np" data-prep="${esc(x.id)}" title="Opens a new Ask Relay conversation that searches what Relay remembers, using the meeting title as keywords">Ask Relay to prep</button>`}</span>` : '')
         + `${status}</span>`
         + (isC && !done ? `<span class="ord"><button type="button" data-move="-1" data-id="${esc(x.id)}" aria-label="Move up" title="${moveTip(x, -1)}"${canMove(x, -1) ? '' : ' disabled'}>▲</button><button type="button" data-move="1" data-id="${esc(x.id)}" aria-label="Move down" title="${moveTip(x, 1)}"${canMove(x, 1) ? '' : ' disabled'}>▼</button></span>` : '')
         + (isC || x.custom ? `<button type="button" class="x" data-del="${esc(x.id)}" data-kind="${x.kind}" aria-label="Delete ${esc(x.title)}" title="Delete">×</button>` : '')
@@ -119,6 +120,16 @@ $('types').addEventListener('change', async (ev) => {
   loadToday();
 });
 $('types').addEventListener('click', async (ev) => {
+  const pr = ev.target.closest('[data-prep]');
+  if (pr) {
+    ev.preventDefault();
+    const t = T.open.find((x) => x.id === pr.dataset.prep);
+    if (!t?.ask) return;
+    setThread(null); // a blank conversation
+    openDrawer();
+    $('cp').value = t.ask;
+    return send();
+  }
   const np = ev.target.closest('[data-np]');
   if (np) { ev.preventDefault(); await api('/api/mail/not-priority', { id: np.dataset.np }); loadMail(); return loadToday(); }
   const mv = ev.target.closest('[data-move]');
