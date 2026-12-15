@@ -56,7 +56,9 @@ foreach ($a in $found) {
     $people = New-Object System.Collections.ArrayList
     foreach ($r in $a.Recipients) {
       if ($r.Type -eq 3) { continue }   # 3 = a room or resource
-      [void]$people.Add([ordered]@{ name = $r.Name; email = (Email $r.AddressEntry); optional = ($r.Type -eq 2) })
+      # A distribution list (Exchange 1, Outlook contact group 11) stands for several people.
+      $grp = $false; try { $grp = @(1, 11) -contains [int]$r.AddressEntry.AddressEntryUserType } catch {}
+      [void]$people.Add([ordered]@{ name = $r.Name; email = (Email $r.AddressEntry); optional = ($r.Type -eq 2); group = $grp })
     }
     $org = $null; $orgEmail = $null
     try { $oe = $a.GetOrganizer(); if ($oe) { $org = $oe.Name; $orgEmail = Email $oe } } catch { $org = $a.Organizer }

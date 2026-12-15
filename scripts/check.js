@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRelay } from '../lib/relay.js';
 import { readMail } from '../lib/mail.js';
-import { readCalendar, keepMeeting, isOneOnOne, prepDays } from '../lib/meetings.js';
+import { readCalendar, keepMeeting, prepDays, prepVerdict } from '../lib/meetings.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CONFIG = process.env.RELAY_CONFIG_DIR ?? path.join(ROOT, 'config');
@@ -78,12 +78,13 @@ try {
   const skips = {};
   for (const m of ended) { const v = keepMeeting(m, gc); if (!v.keep) skips[v.skip] = (skips[v.skip] ?? 0) + 1; }
   if (prepDays(gc)) {
-    const ahead = r.meetings.filter((m) => Date.parse(m.start) > Date.now() && keepMeeting(m, gc).keep);
-    const prep = ahead.filter((m) => !isOneOnOne(m));
-    ok(`Meeting prep: ${prep.length} group meetings in the next ${prepDays(gc)} days would get a prep task (${ahead.length - prep.length} one-on-ones left out)`);
-    for (const m of prep.slice(0, 12)) console.log(`   + ${new Date(m.start).toLocaleString()}  Prep for ${m.subject}`);
+    // Every upcoming entry Outlook gave us, and why it does or doesn't get a prep task.
+    const ahead = r.meetings.filter((m) => Date.parse(m.start) > Date.now()).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+    const v = ahead.map((m) => ({ m, ...prepVerdict(m, gc) }));
+    ok(`Meeting prep: read ${ahead.length} calendar entries in the next ${prepDays(gc)} days; ${v.filter((x) => x.prep).length} would get a prep task`);
+    for (const x of v) console.log(`   ${x.prep ? "+" : "-"} ${new Date(x.m.start).toLocaleString()}  ${x.m.subject}  · ${x.why}`);
+    if (!ahead.length) console.log('   Outlook returned nothing upcoming. Is the meeting on your own default calendar (not a shared or second mailbox\'s)? Did you pull the latest scripts/outlook-calendar.ps1?');
   }
-  if (Object.keys(skips).length) console.log('\n  Skipped: ' + Object.entries(skips).map(([k, n]) => `${n} ${k}`).join(', '));
 } catch (e) { (gc.enabled ? bad : note)(e.message); if (gc.enabled) problems++; }
 const ml = process.platform === 'win32'
   ? spawnSync(`"${cmd}" mcp list`, { encoding: 'utf8', shell: true, timeout: 60000, windowsHide: true })

@@ -261,6 +261,7 @@ test('meeting prep: a Communication task for each group meeting in the next week
     meeting(), // already over: summaries, not prep
   ];
   assert.ok(isOneOnOne(cal[1]) && !isOneOnOne(cal[0]));
+  assert.ok(!isOneOnOne({ ...cal[1], attendees: [three[2], { name: 'Actuarial Team', group: true }] })); // a distribution list is a group
   assert.deepEqual(r.prepMeetings(cal), { added: 1, updated: 0, removed: 0 });
   const t = r.db.commitments().find((c) => c.source === 'prep');
   assert.equal(t.title, 'Prep for Weekly sync: BI severity limits');
