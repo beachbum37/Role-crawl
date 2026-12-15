@@ -45,3 +45,5 @@ work_keywords: [actuarial, rate filing, reserves, pricing, underwriting, claims,
 # it's cancelled, declined or over. false = no prep tasks.
 prep: true
 prep_days: 7
+# Group meetings that never need prep, by whole words in the title (they still get summary cards).
+prep_skip_subjects: [team sync]

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRelay } from '../lib/relay.js';
-import { keepMeeting, matchPerson, isMe, twoSentences, readOtterAnswer, otterArgs, otterPrompt, otterListPrompt, readOtterList, matchCalendar, isOneOnOne, titleKeywords, prepQuestion } from '../lib/meetings.js';
+import { keepMeeting, matchPerson, isMe, twoSentences, readOtterAnswer, otterArgs, otterPrompt, otterListPrompt, readOtterList, matchCalendar, isOneOnOne, titleKeywords, prepQuestion, prepVerdict } from '../lib/meetings.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CONFIG = path.join(ROOT, 'config');
@@ -27,6 +27,7 @@ test('which calendar entries count as meetings', () => {
   assert.equal(keepMeeting(meeting({ subject: 'Hold for Q4 close' }), MC).skip, 'skip word in title');
   assert.equal(keepMeeting(meeting({ subject: 'Focus time' }), MC).skip, 'skip word in title');
   assert.ok(keepMeeting(meeting({ subject: 'Stakeholder review' }), MC).keep); // "hold" inside a word doesn't count
+  assert.equal(prepVerdict(meeting({ subject: 'Actuarial team sync', start: new Date(Date.now() + 864e5).toISOString(), end: new Date(Date.now() + 9e7).toISOString(), attendees: [{ name: 'A' }, { name: 'B' }, { name: 'C' }] }), { prep_skip_subjects: ['team sync'] }).why, 'no-prep word in title');
 });
 
 test('names: People cards, you, and two sentences', () => {
@@ -260,6 +261,7 @@ test('meeting prep: a Communication task for each group meeting in the next week
     meeting({ id: 'p5@' + day(19, 9), subject: 'Too far out', start: day(19, 9), end: day(19, 10), attendees: three }),
     meeting(), // already over: summaries, not prep
   ];
+  cal.push(meeting({ id: 'p6@' + day(14, 9), subject: 'Team Sync', start: day(14, 9), end: day(14, 10), attendees: three }));
   assert.ok(isOneOnOne(cal[1]) && !isOneOnOne(cal[0]));
   assert.ok(!isOneOnOne({ ...cal[1], attendees: [three[2], { name: 'Actuarial Team', group: true }] })); // a distribution list is a group
   assert.deepEqual(r.prepMeetings(cal), { added: 1, updated: 0, removed: 0 });
