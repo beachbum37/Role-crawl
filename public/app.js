@@ -78,7 +78,7 @@ function renderTasks() {
     return `<div class="ty"><h3>${esc(ty)}<span>${items.filter((x) => x.st.k !== 'done').length} open</span></h3>` + items.map((x) => {
       const done = x.st.k === 'done';
       const isC = x.kind === 'commitment';
-      const sub = [x.project, x.person ? 'with ' + x.person : null, x.note, x.runs_as ? 'runs as ' + x.runs_as : null, x.custom ? 'added in Relay' : null].filter(Boolean).map(esc).join(' · ');
+      const sub = [x.project, x.last_week ? 'last week, not copied yet' : null, x.person ? 'with ' + x.person : null, x.note, x.runs_as ? 'runs as ' + x.runs_as : null, x.custom ? 'added in Relay' : null].filter(Boolean).map(esc).join(' · ');
       const status = done ? '' : x.st.k === 'mine' ? (x.st.pri !== undefined ? `<span class="st pr">${esc(x.st.l)}</span>` : '') : `<span class="st ${x.st.k}">${esc(x.st.l)}</span>`;
       return `<label class="task${done ? ' done' : ''}"><input type="checkbox" data-kind="${x.kind}" data-id="${esc(x.id)}" data-period="${esc(x.period ?? '')}"${done ? ' checked' : ''}>`
         + `<span class="rk" style="background:${done ? 'var(--gray)' : col(x.project)}">${x.rank ?? '✓'}</span>`
@@ -90,7 +90,27 @@ function renderTasks() {
         + '</label>';
     }).join('') + '</div>';
   }).join('');
+  const toCopy = T.done.filter((x) => !x.copied);
+  $('dfoot').hidden = !T.done.length;
+  $('dcopy').disabled = !toCopy.length;
+  $('dcopy').textContent = toCopy.length ? `Copy ${toCopy.length} checked ${toCopy.length === 1 ? 'task' : 'tasks'} for Claude memory` : 'Checked tasks copied';
 }
+// This week's checked tasks as one list of facts for Claude memory. Copied ones leave the list
+// once the week is over; ones you haven't copied stay until you do.
+$('dcopy').addEventListener('click', async () => {
+  const items = T.done.filter((x) => !x.copied);
+  if (!items.length) return;
+  const n = new Date();
+  const monday = new Date(n.getFullYear(), n.getMonth(), n.getDate() - ((n.getDay() + 6) % 7));
+  const text = [`Work I finished in Relay, week of ${monday.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}. Add each one to your memory about my work.`, '',
+    ...items.map((x) => `- ${x.title}${x.project ? ` (${x.project})` : ''}${x.done_at ? ', done ' + new Date(x.done_at).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }) : ''}.`)].join('\n');
+  try { await navigator.clipboard.writeText(text); }
+  catch { flash($('dmsg'), 'Could not copy. Allow clipboard access for this page and try again.'); return; }
+  await api('/api/done/copied', { ids: items.filter((x) => x.kind === 'commitment').map((x) => x.id),
+    routines: items.filter((x) => x.kind === 'routine').map((x) => ({ id: x.id, period: x.period })) });
+  await loadToday();
+  flash($('dmsg'), `Copied ${items.length}. Paste into a Claude chat. They stay here until the week ends.`);
+});
 
 $('types').addEventListener('change', async (ev) => {
   const el = ev.target;
@@ -694,6 +714,8 @@ function personDetail(p) {
     `<span class="w">${esc([p.role, p.relationship].filter(Boolean).join(' · ') || 'No title yet')}</span>`,
     p.style ? `<span class="w">Style: ${esc(p.style)}</span>` : '',
     p.open?.length ? `<span>Open: ${p.open.map(esc).join(' · ')}</span>` : '',
+    p.owes?.length ? `<span>Owes from meetings: ${p.owes.map(esc).join(' · ')}</span>` : '',
+    p.led?.length ? `<span class="w">Led: ${p.led.map((m) => `${esc(m.subject)} (${esc(shortDate(m.start))})`).join(' · ')}</span>` : '',
     p.drafts ? `<span class="w">${p.drafts} draft${p.drafts > 1 ? 's' : ''} in Approvals</span>` : '',
     DIRNOTE[p.direction] ? `<span class="w">${DIRNOTE[p.direction]}</span>` : '',
     p.suggested_group ? `<button type="button" class="sg" data-sg="${p.id}" data-g="${esc(p.suggested_group)}">Set trust group to ${esc(p.suggested_label)}?</button>` : '',
@@ -959,11 +981,114 @@ $('newthread').addEventListener('click', () => setThread(null));
 async function refreshAll() {
   await loadToday();
   await Promise.all([loadSessions(), loadIdeas(), loadJournal(), loadApprovals(), loadPeople(), loadMail(), loadCai()]);
+  await loadMeetings();
 }
 refreshAll().catch((e) => { $('headline').textContent = 'Relay server not reachable.'; console.error(e); });
 let lastDay = new Date().toDateString();
 setInterval(() => {
   const d = new Date().toDateString();
-  if (d !== lastDay) { lastDay = d; refreshAll(); } else { loadToday(); loadApprovals(); loadMail(); }
+  if (d !== lastDay) { lastDay = d; refreshAll(); } else { loadToday(); loadApprovals(); loadMail(); loadMeetings(); }
 }, 5 * 60 * 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshAll(); });
+
+// ---------- phone pairing ----------
+async function renderPhone() {
+  const st = await api('/api/phone');
+  const body = $('phbody');
+  if (!st.enabled || !st.listening) {
+    const lan = st.allow === 'lan';
+    body.innerHTML = `<p>Phone access is off. To turn it on:</p><ol>
+      ${lan ? '<li>Put your phone on the same Wi-Fi as this PC.</li>' : '<li>Install Tailscale on this PC and on your phone, and sign both in to the same account.</li>'}
+      <li>In <code>config/relay.yaml</code>, set <code>phone:</code> <code>enabled: true</code>.</li>
+      <li>Restart Relay (close the Relay window, then run Start Relay.cmd). If Windows asks whether Node.js may use networks, allow it.</li></ol>
+      <p class="muted">${st.enabled ? 'It is on in relay.yaml, but Relay was started before that. Restart Relay.' : lan ? 'Only paired phones on the same network can open Relay. Nothing is put on the public internet.' : 'Only paired phones on your Tailscale network can open Relay. Nothing is put on the public internet.'}</p>`;
+    return;
+  }
+  const left = st.code ? Math.max(1, Math.round((st.code.expires - Date.now()) / 60000)) : 0;
+  body.innerHTML = `
+    ${st.urls.length ? `<p>On your phone, open:</p>${st.urls.map((u) => `<code>${esc(u.url)}</code> <span class="muted">(${esc(u.adapter ?? (u.tailscale ? 'Tailscale' : 'network'))}${u.kind === 'virtual' ? ': a VPN or virtual card, the phone probably can\'t reach this one' : ''})</span>`).join('<br>')}${st.allow === 'lan' ? '<p class="muted">The phone must be on the same Wi-Fi as this PC. If the page won\'t load, see "Phone won\'t connect" in the README.</p>' : ''}`
+      : st.allow === 'lan' ? '<p>This PC has no Wi-Fi or network address right now. Is it connected?</p>' : '<p>No Tailscale address found on this PC. Is Tailscale running and signed in?</p>'}
+    ${st.code ? `<p>${st.urls.length ? "Then type" : "Type"} this code on the phone. It works once, for ${left} more minute${left === 1 ? '' : 's'}.</p><div class="code" aria-label="Pairing code">${esc(st.code.code)}</div>`
+      : '<p>Then pair it with a one-time code.</p>'}
+    <div class="crow"><button type="button" class="btn" id="phcode">${st.code ? 'New code' : 'Show a pairing code'}</button>
+      ${st.phones.length ? `<button type="button" class="btn ghost" id="phforget">Sign out all phones</button>` : ''}</div>
+    <p class="muted">${st.phones.length ? `${st.phones.length} phone${st.phones.length === 1 ? '' : 's'} paired${st.phones.map((p) => p.last_seen ? ` · last used ${shortDate(p.last_seen)}` : '').join('')}.` : 'No phones paired yet.'} On the phone, Share › Add to Home Screen makes Relay an app.</p>`;
+  $('phcode').onclick = async () => { await api('/api/phone/code', {}); renderPhone(); };
+  if ($('phforget')) $('phforget').onclick = async () => { if (confirm('Sign out every paired phone?')) { await api('/api/phone/forget', {}); renderPhone(); } };
+}
+$('phoneb').addEventListener('click', async () => { $('phoned').showModal(); await renderPhone(); });
+$('phclose').addEventListener('click', () => $('phoned').close());
+
+// ---------- meetings: calendar + Otter transcript -> summary, primary speaker, action items ----------
+let M = { status: { enabled: false }, meetings: [] };
+const whoOpts = (sel, none) => `<option value=""${sel == null ? ' selected' : ''}>${none}</option><option value="me"${sel === 'me' ? ' selected' : ''}>You</option>`
+  + people.filter((p) => !p.isMe).slice().sort((a, b) => a.name.localeCompare(b.name)).map((p) => `<option value="${p.id}"${sel === p.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
+const meetTime = (m) => {
+  const s = new Date(m.start), e = new Date(m.end);
+  const t = (d) => d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  return `${s.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} · ${t(s)}–${t(e)}`;
+};
+function meetingCard(m) {
+  const body = m.status === 'ready' ? `<p class="msum">${esc(m.summary || 'Otter had no summary for this one.')}</p>`
+    : m.status === 'waiting' ? `<p class="muted mwait">Waiting for the Otter transcript…${m.reason ? ' (' + esc(m.reason) + ')' : ''}</p>`
+    : `<p class="muted mwait">No Otter transcript found${m.reason ? ': ' + esc(m.reason) : ''}. <button type="button" class="lnk" data-mretry="${esc(m.id)}">Look again</button></p>`;
+  const otter = m.otter_speaker && m.speaker_name !== m.otter_speaker ? `<span class="muted">Otter: ${esc(m.otter_speaker)}</span>` : '';
+  const items = m.items.length ? `<ul class="mitems">${m.items.map((i) => `<li${i.done ? ' class="done"' : ''}>
+      <input type="checkbox" data-mdone="${i.id}"${i.done ? ' checked' : ''} aria-label="Done: ${esc(i.text)}">
+      <span class="t">${esc(i.text)}</span>
+      <select data-mown="${i.id}" aria-label="Owner of: ${esc(i.text)}">${whoOpts(i.owner, i.owner_name && i.owner !== 'me' && i.owner == null ? 'Owner: ' + i.owner_name + ' (no card)' : 'No owner')}</select></li>`).join('')}</ul>`
+    : m.status === 'ready' ? '<p class="muted" style="margin:0">No action items.</p>' : '';
+  return `<article class="meet">
+    <div class="m"><span class="chip" style="background:${col(m.project)};color:#fff">${esc(m.project)}</span><span class="when">${esc(meetTime(m))}</span>${m.source === 'otter' ? '<span class="tag" title="From Otter; not on your Outlook calendar">Not on calendar</span>' : ''}<button type="button" class="x" data-mhide="${esc(m.id)}" aria-label="Hide ${esc(m.subject)}" title="Hide this meeting">×</button></div>
+    <h3>${esc(m.subject)}</h3>
+    ${body}
+    <div class="mspk"><label>Primary speaker <select data-mspk="${esc(m.id)}">${whoOpts(m.speaker, 'Not set')}</select></label>${otter}</div>
+    ${items}
+  </article>`;
+}
+async function loadMeetings() {
+  M = await api('/api/meetings');
+  const st = M.status;
+  $('mcheck').hidden = !st.enabled;
+  if (!st.enabled) {
+    $('mstat').textContent = '';
+    $('meetings').innerHTML = '<p class="muted" style="margin:0">Meetings are off. Set enabled: true in config/meetings.yaml: each meeting from your Outlook calendar then gets a card with a two-sentence summary from its Otter transcript, its primary speaker, and who owns each action item.</p>';
+    return;
+  }
+  const when = st.checked ? new Date(st.checked).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : 'not yet';
+  $('mstat').textContent = `${st.busy ? 'Checking…' : 'Checked ' + when}${st.waiting ? ` · ${st.waiting} waiting for Otter` : ''}`;
+  const nw = M.not_work ?? [];
+  const skipped = nw.length ? `<details class="mnw"><summary>${nw.length} Otter ${nw.length === 1 ? 'recording' : 'recordings'} not on your calendar looked personal</summary><ul>${nw.map((r) => `<li>
+      <b>${esc(r.title)}</b> · ${esc(meetTime(r))}${r.gist ? `<br>${esc(r.gist)}` : ''}
+      <br><button type="button" class="lnk" data-madd="${esc(r.otter_id)}">Add as work</button></li>`).join('')}</ul></details>` : '';
+  $('meetings').innerHTML = (st.error ? `<p class="err">${esc(st.error)}</p>` : '')
+    + (M.meetings.length ? M.meetings.map(meetingCard).join('') : '<p class="muted" style="margin:0">No meetings yet. They show up here after they end.</p>')
+    + skipped;
+}
+$('mcheck').addEventListener('click', async (ev) => {
+  const b = ev.currentTarget;
+  b.disabled = true; b.textContent = 'Checking…';
+  try {
+    const r = await api('/api/meetings/check', {});
+    const added = r.added + (r.otter?.added ?? 0);
+    b.textContent = added || r.summarised ? `${added} new, ${r.summarised} summarised` : 'Nothing new';
+  }
+  catch { b.textContent = 'Check meetings'; }
+  b.disabled = false;
+  setTimeout(() => { b.textContent = 'Check meetings'; }, 6000);
+  await loadMeetings(); loadToday(); loadPeople(); loadJournal();
+});
+$('meetings').addEventListener('change', async (ev) => {
+  const el = ev.target;
+  if (el.dataset.mspk) { await api('/api/meetings/speaker', { id: el.dataset.mspk, who: el.value || null }); await loadMeetings(); return loadPeople(); }
+  if (el.dataset.mown) { await api('/api/meetings/item-owner', { id: Number(el.dataset.mown), who: el.value || null }); await loadMeetings(); loadToday(); return loadPeople(); }
+  if (el.dataset.mdone) { await api('/api/meetings/item-done', { id: Number(el.dataset.mdone), done: el.checked }); await loadMeetings(); loadToday(); return loadPeople(); }
+});
+$('meetings').addEventListener('click', async (ev) => {
+  const r = ev.target.closest('[data-mretry]');
+  if (r) { await api('/api/meetings/retry', { id: r.dataset.mretry }); return loadMeetings(); }
+  const a = ev.target.closest('[data-madd]');
+  if (a) { a.disabled = true; await api('/api/meetings/add-otter', { otter_id: a.dataset.madd }); return loadMeetings(); }
+  const h = ev.target.closest('[data-mhide]');
+  if (h && confirm('Hide this meeting? Its action items stay where they are.')) { await api('/api/meetings/hide', { id: h.dataset.mhide }); loadMeetings(); }
+});

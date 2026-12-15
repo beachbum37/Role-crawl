@@ -1,4 +1,5 @@
-// Relay: local Today view + Claude Code console. Binds to localhost only.
+// Relay: local Today view + Claude Code console. Binds to localhost only, unless phone access
+// is on (config/relay.yaml `phone:`): then paired phones on the same network (or Tailscale) may reach it too.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,7 +11,9 @@ import { listSessions } from './lib/sessions.js';
 import { buildMemory, writeMemory } from './lib/memory.js';
 import { runClaude, consoleArgs, toClientEvent } from './lib/claude.js';
 import { readMail } from './lib/mail.js';
+import { readCalendar, otterArgs, otterPrompt, readOtterAnswer, otterListPrompt, readOtterList } from './lib/meetings.js';
 import { importExport, loadImported, savePasted, loadPasted, rereadPasted } from './lib/claudeai.js';
+import { phoneConfig, phoneView, peerAllowed, hostAllowed, isLoopback, addresses, createPairing, newToken, hashToken, parseCookies, COOKIE } from './lib/phone.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG_DIR = process.env.RELAY_CONFIG_DIR ?? path.join(ROOT, 'config');
@@ -55,7 +58,7 @@ function refreshMemory(c = cfg()) {
   const text = buildMemory({
     cfg: c, today: relay.today(c), journal: db.journal(40), sessions: sessionsModel(c), backlog: db.backlog(),
     people: relay.peopleView(), priorities: relay.weekPriorities(), approvals: db.actions(['pending', 'draft_only']),
-    notes: loadPasted(CLAUDE_AI_DIR).text,
+    notes: loadPasted(CLAUDE_AI_DIR).text, meetings: relay.meetingsView(),
   });
   writeMemory(MEMORY_FILE, text);
   return text;
@@ -254,7 +257,7 @@ const readBody = (req) => new Promise((resolve, reject) => {
   req.on('end', () => { try { resolve(s ? JSON.parse(s) : {}); } catch (e) { reject(e); } });
   req.on('error', reject);
 });
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
+const MIME = { '.webmanifest': 'application/manifest+json', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
 const PUBLIC = path.join(ROOT, 'public');
 
 const sessionView = (s) => ({ id: s.id, source: s.source, project: s.project, title: s.title, auto_title: s.auto_title, line: s.line, lastMoved: s.lastMoved, resumable: s.resumable, url: s.url, cwd: s.cwd ?? null, auto: s.auto, included: s.included });
@@ -300,6 +303,85 @@ setInterval(() => {
   if (Date.now() - last >= every * 60_000) checkMail().catch(() => {});
 }, 60_000).unref();
 
+// ---------- meetings: calendar titles, Otter transcripts (both read-only) ----------
+let meetBusy = null;
+let meetError = null;
+/** Run Claude Code with only the Otter connector's tools; resolves its JSON answer (or null). */
+async function otterAsk(input, purpose) {
+  const c = cfg();
+  let result = null, sid = null;
+  const run = runClaude({
+    command: c.relay.claude?.command ?? 'claude', args: otterArgs(c), cwd: INTERNAL_DIR, input,
+    onEvent: (e) => {
+      if (e.session_id && !sid) { sid = e.session_id; db.addInternalRun(sid, purpose); }
+      if (e.type === 'result') result = e;
+    },
+  });
+  const t = setTimeout(() => run.kill(), Number(c.meetings?.lookup_timeout_seconds ?? 240) * 1000);
+  const { code, stderr } = await run.promise;
+  clearTimeout(t);
+  if (!result || result.is_error) throw new Error(result?.result || stderr.trim() || `claude exited with code ${code}`);
+  try { return jsonIn(String(result.result), '{'); } catch { return null; }
+}
+/** Find and read one meeting's transcript. */
+async function otterLookup(m) {
+  const c = cfg();
+  const ans = await otterAsk(otterPrompt({ ...m, attendees: JSON.parse(m.attendees || '[]') }, { owner: c.relay.owner ?? 'the user', myNames: relay.myNames(), rules: rules(c) }), 'otter-meeting')
+    ?? { found: false, reason: 'Claude did not answer in the expected form.' };
+  return readOtterAnswer(ans, { people: relay.peopleView(), myNames: relay.myNames() });
+}
+/** List the window's Otter recordings, to pick up work meetings that aren't on your calendar. */
+async function otterSweep(mc) {
+  const until = new Date();
+  const since = new Date(until.getTime() - Number(mc.lookback_days ?? 2) * 864e5);
+  const ans = await otterAsk(otterListPrompt({ since: since.toISOString(), until: until.toISOString(), owner: cfg().relay.owner ?? 'the user' }), 'otter-list');
+  return readOtterList(ans, until.getTime());
+}
+async function checkMeetings({ force = false } = {}) {
+  const mc = cfg().meetings ?? {};
+  if (!mc.enabled) throw new Error('Meetings are off. Set enabled: true in config/meetings.yaml.');
+  if (meetBusy) return meetBusy;
+  meetBusy = (async () => {
+    try {
+      const r = await readCalendar(mc, ROOT);
+      const out = relay.addMeetings(r.meetings, r.me ?? {});
+      db.setMeta('meetings_checked', new Date().toISOString());
+      // Otter recordings with no calendar entry: at most every unscheduled_every_minutes, or on a click.
+      let otter = null;
+      const every = Number(mc.unscheduled_every_minutes ?? 60);
+      const swept = Date.parse(db.meta('otter_swept') || 0) || 0;
+      if (mc.unscheduled !== false && (force || Date.now() - swept >= every * 60_000)) {
+        otter = relay.addOtterRecordings(await otterSweep(mc), r.meetings);
+        db.setMeta('otter_swept', new Date().toISOString());
+      }
+      // Then look for transcripts, newest meetings first, a few per check.
+      let summarised = 0, tasks = 0, journal = 0;
+      for (const m of db.waitingMeetings().slice(0, Number(mc.lookups_per_check ?? 3))) {
+        const ans = await otterLookup(m);
+        const res = relay.applyOtter(m.id, ans);
+        if (res.found) { summarised++; tasks += res.tasks; journal += res.journal ? 1 : 0; }
+      }
+      meetError = null;
+      if (out.added || summarised || otter?.added) refreshMemory();
+      return { ...out, otter, summarised, tasks, journal };
+    } catch (e) { meetError = e.message; throw e; } finally { meetBusy = null; }
+  })();
+  return meetBusy;
+}
+function meetingsStatus() {
+  const mc = cfg().meetings ?? {};
+  return { enabled: !!mc.enabled, checked: db.meta('meetings_checked') || null, error: meetError, busy: !!meetBusy,
+    every: Number(mc.check_every_minutes ?? 15), waiting: db.waitingMeetings().length,
+    unscheduled: mc.unscheduled !== false, swept: db.meta('otter_swept') || null };
+}
+setInterval(() => {
+  const mc = cfg().meetings ?? {};
+  const every = Number(mc.check_every_minutes ?? 15);
+  if (!mc.enabled || !every) return;
+  const last = Date.parse(db.meta('meetings_checked') || 0) || 0;
+  if (Date.now() - last >= every * 60_000) checkMeetings().catch((e) => logError('meetings', e));
+}, 60_000).unref();
+
 /**
  * The files sent in one body: "RELAYFILES2", then for each file a 2-byte name length, the
  * name (UTF-8), an 8-byte length (little-endian) and its bytes. Anything else is one file sent as-is.
@@ -343,24 +425,66 @@ async function importChats(req, res) {
  * journal entry ("Checked off: …"). It travels to Claude with the week's facts and feeds Ask Relay.
  * The first time, it looks back to the start of today. Returns how many it noted.
  */
-function noteCheckedOff() {
-  const now = new Date().toISOString();
+/** Tasks checked off since the last journal save, as "title (project)". */
+function checkedOffNames() {
   const since = db.meta('journal_done_through') ?? new Date(todayKey() + 'T00:00:00').toISOString();
-  db.setMeta('journal_done_through', now);
   const done = db.doneSince(since);
-  if (!done.length) return 0;
+  if (!done.length) return [];
   const routines = new Map(relay.allRoutines().map((r) => [r.id, r]));
-  const names = done.map((d) => {
+  return done.map((d) => {
     if (d.kind === 'commitment') return `${d.title}${d.project && d.project !== 'Other' ? ` (${d.project})` : ''}`;
     const r = routines.get(d.id);
     return r ? `${r.title}${r.project ? ` (${r.project}, ${d.period})` : ''}` : null;
   }).filter(Boolean);
+}
+
+function noteCheckedOff() {
+  const now = new Date().toISOString();
+  const names = checkedOffNames();
+  db.setMeta('journal_done_through', now);
   if (!names.length) return 0;
   db.addJournal({ day: todayKey(), text: `Checked off: ${names.join('; ')}.`, auto: true, source: 'done:' + now });
   return names.length;
 }
 
+// ---------- phone access ----------
+const pairing = createPairing();
+const phoneTokens = () => { try { return JSON.parse(db.meta('phone_tokens') ?? '[]'); } catch { return []; } };
+const savePhoneTokens = (list) => db.setMeta('phone_tokens', JSON.stringify(list));
+function phonePaired(req) {
+  const t = parseCookies(req.headers.cookie)[COOKIE];
+  if (!t) return null;
+  const h = hashToken(t);
+  return phoneTokens().find((x) => x.hash === h) ?? null;
+}
+const localOnly = (fn) => (req, res, b) => (req.relayLocal ? fn(req, res, b) : json(res, 403, { error: 'Manage phones from Relay on your PC.' }));
+function phoneStatus() {
+  const pc = phoneConfig(cfg().relay);
+  const urls = addresses(pc.allow).map((a) => ({ url: `http://${a.address}:${port}/m`, tailscale: a.tailscale, adapter: a.adapter, kind: a.kind }))
+    .concat(pc.hosts.map((h) => ({ url: `http://${h}:${port}/m`, tailscale: /\.ts\.net$/.test(h) })));
+  return { enabled: pc.enabled, listening: listenHost !== '127.0.0.1', allow: pc.allow, urls, code: pairing.current(), phones: phoneTokens().map((p) => ({ label: p.label, paired_at: p.paired_at, last_seen: p.last_seen ?? null })) };
+}
+
 const routes = {
+  'GET /api/phone': localOnly((req, res) => json(res, 200, phoneStatus())),
+  'POST /api/phone/code': localOnly((req, res) => { if (!phoneConfig(cfg().relay).enabled) return json(res, 400, { error: 'Phone access is off. Set phone: enabled: true in config/relay.yaml and restart Relay.' }); pairing.issue(); json(res, 200, phoneStatus()); }),
+  'POST /api/phone/forget': localOnly((req, res) => { savePhoneTokens([]); db.log({ actor: 'you', event: 'phones signed out' }); json(res, 200, phoneStatus()); }),
+  'POST /api/phone/pair': (req, res, b) => {
+    if (!pairing.check(b.code)) { db.log({ actor: 'phone', event: 'pairing refused', detail: normPeer(req) }); return json(res, 400, { error: 'That code is wrong or has expired. Show a new one on your PC: Phone › New code.' }); }
+    const token = newToken();
+    const label = String(req.headers['user-agent'] ?? 'Phone').replace(/\s+/g, ' ').slice(0, 120);
+    savePhoneTokens([...phoneTokens(), { hash: hashToken(token), label, paired_at: new Date().toISOString() }].slice(-10));
+    db.log({ actor: 'phone', event: 'phone paired', detail: label });
+    res.setHeader('Set-Cookie', `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000`);
+    ok(res);
+  },
+  'POST /api/phone/signout': (req, res) => {
+    const p = phonePaired(req);
+    if (p) savePhoneTokens(phoneTokens().filter((x) => x.hash !== p.hash));
+    res.setHeader('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`);
+    ok(res);
+  },
+  'GET /api/phone/view': (req, res) => json(res, 200, phoneView({ today: relay.today(), sessions: sessionsModel(cfg(), true), checkedOff: checkedOffNames() })),
   'GET /api/claude-ai': (req, res) => {
     const x = loadImported(CLAUDE_AI_DIR), p = loadPasted(CLAUDE_AI_DIR);
     json(res, 200, { imported: x.imported, count: x.chats.length, pasted: p.saved, pasted_text: p.text, pasted_chats: p.chats.length });
@@ -373,6 +497,14 @@ const routes = {
     json(res, 200, { ok: true, ...r });
   },
   'GET /api/mail': (req, res) => json(res, 200, mailStatus()),
+  'GET /api/meetings': (req, res) => json(res, 200, { status: meetingsStatus(), meetings: relay.meetingsView(), not_work: relay.notWorkRecordings() }),
+  'POST /api/meetings/check': async (req, res) => json(res, 200, { ...(await checkMeetings({ force: true })), status: meetingsStatus() }),
+  'POST /api/meetings/add-otter': (req, res, b) => { const r = relay.addOtterAnyway(b.otter_id); refreshMemory(); ok(res, r); },
+  'POST /api/meetings/speaker': (req, res, b) => { relay.setMeetingSpeaker(String(b.id), b.who ?? null); refreshMemory(); ok(res); },
+  'POST /api/meetings/item-owner': (req, res, b) => { relay.setMeetingItemOwner(Number(b.id), b.who ?? null); refreshMemory(); ok(res); },
+  'POST /api/meetings/item-done': (req, res, b) => { relay.setMeetingItemDone(Number(b.id), !!b.done); ok(res); },
+  'POST /api/meetings/retry': (req, res, b) => { const m = db.meeting(String(b.id)); if (!m) throw new Error('No such meeting.'); db.updateMeeting(m.id, { status: 'waiting', reason: null }); ok(res); },
+  'POST /api/meetings/hide': (req, res, b) => { db.updateMeeting(String(b.id), { hidden: 1 }); ok(res); },
   'POST /api/mail/check': async (req, res) => json(res, 200, { ...(await checkMail()), status: mailStatus() }),
   'POST /api/mail/not-priority': (req, res, b) => { relay.notPriority(String(b.id)); ok(res); },
   'POST /api/mail/unmute': (req, res, b) => { relay.db.unmuteMail(String(b.key)); ok(res); },
@@ -466,6 +598,11 @@ const routes = {
     db.addJournal({ day: todayKey(), text });
     ok(res, { added: 1, checked: noteCheckedOff() });
   },
+  'POST /api/done/copied': (req, res, b) => {
+    const n = db.markCommitmentsCopied([].concat(b.ids ?? [])) + db.markRoutinesCopied([].concat(b.routines ?? []));
+    if (n) db.log({ actor: 'you', event: 'checked tasks copied to Claude memory', detail: `${n} ${n === 1 ? 'task' : 'tasks'}` });
+    ok(res, { copied: n });
+  },
   'POST /api/journal/delete': (req, res, b) => ok(res, { deleted: db.deleteJournal(Number(b.id)) }),
   'POST /api/journal/draft': async (req, res) => json(res, 200, await draftJournal()),
   'POST /api/people': (req, res, b) => {
@@ -496,13 +633,36 @@ const routes = {
 };
 
 const ALLOWED_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+// What a phone may load before it is paired: the phone page itself and the pairing call.
+const PHONE_OPEN = new Set(['/m', '/m.html', '/m.css', '/m.js', '/m.webmanifest', '/relay-icon.png', '/relay-icon.svg', '/api/phone/pair']);
+const normPeer = (req) => String(req.socket.remoteAddress ?? '').replace(/^::ffff:/, '');
+
+/** For a request that is not from this PC: null to let it through, else a function that refuses it. */
+function phoneGate(req, url) {
+  const pc = phoneConfig(cfg().relay);
+  const peer = normPeer(req);
+  const refuse = (status, error) => (res) => { logError('blocked', `${req.method} ${url.pathname} from ${peer}: ${error}`); json(res, status, { error }); };
+  if (!pc.enabled) return refuse(403, `Open Relay at http://localhost:${port}`);
+  if (!peerAllowed(peer, pc.allow)) return refuse(403, pc.allow === 'lan' ? 'Relay only answers devices on your own network or Tailscale.' : 'Relay only answers devices on your Tailscale network.');
+  if (!hostAllowed(req.headers.host, pc.hosts)) return refuse(403, 'Open Relay by its IP address, or add this name to phone.hosts in config/relay.yaml.');
+  if (url.pathname === '/') return (res) => { res.writeHead(302, { Location: '/m' }); res.end(); };
+  if (PHONE_OPEN.has(url.pathname)) return null;
+  const p = phonePaired(req);
+  if (!p) return refuse(401, 'Pair this phone first.');
+  if (!p.last_seen || Date.now() - Date.parse(p.last_seen) > 36e5) savePhoneTokens(phoneTokens().map((x) => (x.hash === p.hash ? { ...x, last_seen: new Date().toISOString() } : x)));
+  return null;
+}
 
 const server = http.createServer(async (req, res) => {
   try {
     // Block DNS-rebinding and cross-site requests: only our own origin may call the API.
     const host = String(req.headers.host ?? '').replace(/:\d+$/, '');
-    if (!ALLOWED_HOSTS.has(host)) { logError('blocked', `request for host "${host}" (open http://localhost:${port} instead)`); return json(res, 403, { error: `Open Relay at http://localhost:${port}` }); }
     const url = new URL(req.url, 'http://localhost');
+    req.relayLocal = ALLOWED_HOSTS.has(host) && isLoopback(req.socket.remoteAddress);
+    if (!req.relayLocal) {
+      const gate = phoneGate(req, url);
+      if (gate) return gate(res);
+    }
     if (url.pathname.startsWith('/api/')) {
       if (req.method === 'POST' && req.headers['x-relay'] !== '1') { logError('blocked', `${req.url} without the X-Relay header (a browser extension or proxy may be stripping it)`); return json(res, 403, { error: 'Relay blocked this save because a header was missing. A browser extension or proxy may be removing it.' }); }
       if (req.method === 'POST' && url.pathname === '/api/claude-ai/import') return await importChats(req, res);
@@ -511,7 +671,7 @@ const server = http.createServer(async (req, res) => {
       const body = req.method === 'POST' ? await readBody(req) : {};
       return await (h === consoleTurn ? h : wrapErr(h))(req, res, body);
     }
-    const file = path.normalize(path.join(PUBLIC, url.pathname === '/' ? 'index.html' : url.pathname));
+    const file = path.normalize(path.join(PUBLIC, url.pathname === '/' ? 'index.html' : url.pathname === '/m' ? 'm.html' : url.pathname));
     if (!file.startsWith(PUBLIC) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); return res.end('Not found'); }
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-cache' });
     fs.createReadStream(file).pipe(res);
@@ -523,9 +683,15 @@ const server = http.createServer(async (req, res) => {
 });
 
 const port = Number(process.env.PORT ?? cfg().relay.port ?? 4317);
+// Phone access listens on every network card; the gate above still refuses anything not on Tailscale (or your LAN).
+const listenHost = phoneConfig(cfg().relay).enabled ? '0.0.0.0' : '127.0.0.1';
 process.on('unhandledRejection', (e) => logError('background', e));
-server.listen(port, '127.0.0.1', () => {
+server.listen(port, listenHost, () => {
   console.log(`Relay is running at http://localhost:${port}`);
+  if (listenHost !== '127.0.0.1') {
+    const st = phoneStatus();
+    console.log(st.urls.length ? `Phone: open ${st.urls[0].url}${st.urls[0].adapter ? ` (${st.urls[0].adapter})` : ''} and pair with the code from Phone on your PC.` : (phoneConfig(cfg().relay).allow === 'lan' ? 'Phone access is on, but this PC has no Wi-Fi or network address. Is it connected?' : 'Phone access is on, but no Tailscale address was found on this PC. Is Tailscale running?'));
+  }
   try { rereadPasted(CLAUDE_AI_DIR, cfg().projects.map((p) => p.name)); } catch (e) { logError('re-reading pasted claude.ai notes', e); }
   try { refreshMemory(); } catch (e) { console.warn('Memory digest not built yet:', e.message); }
 });

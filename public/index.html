@@ -18,7 +18,7 @@
       <div class="projchips" id="projchips" aria-label="Projects"></div>
     </div>
     <div>
-      <div class="day nexthd"><span id="prihd">This week's priorities. Your tasks rank against these.</span><button type="button" class="hbtn" id="predit">Change</button><a href="#appr" class="apbadge" id="apbadge" hidden></a></div>
+      <div class="day nexthd"><span id="prihd">This week's priorities. Your tasks rank against these.</span><button type="button" class="hbtn" id="predit">Change</button><button type="button" class="hbtn" id="phoneb" aria-haspopup="dialog">Phone</button><a href="#appr" class="apbadge" id="apbadge" hidden></a></div>
       <div class="next" id="next"></div>
     </div>
   </div>
@@ -64,6 +64,11 @@
       <div class="hd"><h2 id="th">Tasks by type of work</h2><span class="muted">Numbers = today's rank</span></div>
       <div class="mailbar" id="mailbar" hidden></div>
       <div class="types" id="types"></div>
+      <div class="dfoot" id="dfoot" hidden>
+        <button class="btn ghost" id="dcopy" type="button">Copy checked tasks for Claude memory</button>
+        <p class="muted" id="dnote">Paste into a Claude chat, or bring them in with the memory import skill. Checked tasks stay until the week ends; copied ones leave the list on Monday.</p>
+        <div class="muted" id="dmsg" role="status"></div>
+      </div>
       <form class="add" id="addf">
         <label for="newt" class="sr">New task</label>
         <input id="newt" placeholder="Add a task (Monday's list goes here)" autocomplete="off">
@@ -80,7 +85,13 @@
       <div id="routprev" class="routprev" hidden></div>
     </section>
 
-    <section class="card" aria-labelledby="rh">
+    <section class="card meets" id="meets" aria-labelledby="mh">
+      <div class="hd"><h2 id="mh">Meetings</h2><span class="muted" id="mstat"></span><button class="btn ghost sm" id="mcheck" type="button" hidden>Check meetings</button></div>
+      <div id="meetings" class="col"></div>
+    </section>
+
+    <!-- Hidden for now; remove hidden to bring it back. -->
+    <section class="card" aria-labelledby="rh" hidden>
       <div class="hd"><h2 id="rh">Projects at review</h2></div>
       <p class="muted" style="margin:0">Nothing waiting on you. As jobs get automated, their output lands here for sign-off.</p>
       <div id="review" class="col"></div>
@@ -132,6 +143,10 @@
   <button class="btn ghost" type="button" id="fab" aria-controls="console" aria-expanded="false">Conversation</button>
 </form>
 <div class="toast" id="toast" role="alert" hidden></div>
+<dialog class="phoned" id="phoned" aria-labelledby="phh">
+  <div class="hd"><h2 id="phh">Relay on your phone</h2><button type="button" class="btn ghost" id="phclose">Close</button></div>
+  <div id="phbody" class="col"></div>
+</dialog>
 <aside class="drawer" id="console" aria-labelledby="ch" hidden>
   <div class="hd">
     <h2 id="ch">Ask Relay</h2>
