@@ -38,7 +38,12 @@ const shortDate = (iso) => { const d = new Date(String(iso).length === 10 ? iso 
 const projOptions = (sel, skip = []) => T.projects.filter((p) => !skip.includes(p.name)).map((p) => `<option${p.name === sel ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
 
 // ---------- today ----------
+// The window title: one short affirmation, a different one each day.
+const AFFIRMATIONS = ['You\'ve got this.', 'One decision at a time.', 'Clear head, clean data.', 'Good judgment compounds.', 'Progress beats perfection.', 'Trust your process.', 'Small steps add up.', 'Calm and capable.', 'Ask the better question.', 'Focus wins the day.', 'You know this work.', 'Done is a gift.', 'Curiosity first.', 'Keep it simple.', 'Breathe, then begin.', 'Your judgment matters.', 'Start with the hard part.', 'Patience pays off.', 'Today counts.', 'Finish one thing well.', 'Be kind to yourself.', 'Clarity over speed.', 'You are prepared.', 'Make it make sense.', 'Steady wins.', 'Good work is quiet.', 'Show your reasoning.', 'Rest is part of the work.', 'Lead with curiosity.', 'Well begun, half done.'];
+function affirm() { const d = new Date(); const n = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); document.title = AFFIRMATIONS[(n * 7) % AFFIRMATIONS.length]; }
+
 async function loadToday() {
+  affirm();
   T = await api('/api/today');
   colors = Object.fromEntries(T.projects.map((p) => [p.name, p.color]));
   $('dayline').textContent = T.label;
