@@ -95,6 +95,9 @@ function renderTasks() {
   $('dcopy').disabled = !toCopy.length;
   $('dcopy').textContent = toCopy.length ? `Copy ${toCopy.length} checked ${toCopy.length === 1 ? 'task' : 'tasks'} for Claude memory` : 'Checked tasks copied';
 }
+const taskFact = (x) => `- ${x.title}${x.project ? ` (${x.project})` : ''}${x.done_at ? ', done ' + new Date(x.done_at).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }) : ''}.`;
+const markTasksCopied = (items) => api('/api/done/copied', { ids: items.filter((x) => x.kind === 'commitment').map((x) => x.id),
+  routines: items.filter((x) => x.kind === 'routine').map((x) => ({ id: x.id, period: x.period })) });
 // This week's checked tasks as one list of facts for Claude memory. Copied ones leave the list
 // once the week is over; ones you haven't copied stay until you do.
 $('dcopy').addEventListener('click', async () => {
@@ -103,13 +106,12 @@ $('dcopy').addEventListener('click', async () => {
   const n = new Date();
   const monday = new Date(n.getFullYear(), n.getMonth(), n.getDate() - ((n.getDay() + 6) % 7));
   const text = [`Work I finished in Relay, week of ${monday.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}. Add each one to your memory about my work.`, '',
-    ...items.map((x) => `- ${x.title}${x.project ? ` (${x.project})` : ''}${x.done_at ? ', done ' + new Date(x.done_at).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }) : ''}.`)].join('\n');
+    ...items.map(taskFact)].join('\n');
   try { await navigator.clipboard.writeText(text); }
   catch { flash($('dmsg'), 'Could not copy. Allow clipboard access for this page and try again.'); return; }
-  await api('/api/done/copied', { ids: items.filter((x) => x.kind === 'commitment').map((x) => x.id),
-    routines: items.filter((x) => x.kind === 'routine').map((x) => ({ id: x.id, period: x.period })) });
+  await markTasksCopied(items);
   await loadToday();
-  flash($('dmsg'), `Copied ${items.length}. Paste into a Claude chat. They stay here until the week ends.`);
+  flash($('dmsg'), `Copied ${items.length}. Paste into a Claude chat. This week's stay here until the week ends; earlier ones leave now.`);
 });
 
 $('types').addEventListener('change', async (ev) => {
@@ -537,6 +539,7 @@ async function copyForMemory(text, ids, done) {
   await api('/api/journal/saved', { ids });
   await loadJournal();
   flash($('jmsg'), done);
+  return true;
 }
 $('journal').addEventListener('click', async (ev) => {
   const b = ev.target.closest('[data-jdel]');
@@ -548,12 +551,17 @@ $('journal').addEventListener('click', async (ev) => {
 $('jweek').addEventListener('click', async () => {
   const since = new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10);
   const week = journalAll.filter((e) => e.day >= since).sort((a, b) => a.day.localeCompare(b.day) || a.id - b.id);
-  if (!week.length) { flash($('jmsg'), 'No journal entries or meeting summaries in the last 7 days.'); return; }
-  const text = [`Facts from my work journal in Relay, ${longDate(week[0].day)} to ${longDate(week.at(-1).day)}. Add each one to your memory about me.`, '',
-    ...week.map((e) => `- ${longDate(e.day)}: ${asFact(e.text)}`)].join('\n');
+  // Checked tasks not copied yet go out too, so last week's leave the Tasks list.
+  const tasks = (T?.done ?? []).filter((x) => !x.copied);
+  if (!week.length && !tasks.length) { flash($('jmsg'), 'No journal entries, meeting summaries or checked tasks in the last 7 days.'); return; }
+  const text = [week.length ? `Facts from my work journal in Relay, ${longDate(week[0].day)} to ${longDate(week.at(-1).day)}. Add each one to your memory about me.` : 'Facts from my work in Relay. Add each one to your memory about me.', '',
+    ...week.map((e) => `- ${longDate(e.day)}: ${asFact(e.text)}`),
+    ...(tasks.length ? [...(week.length ? [''] : []), 'Tasks I finished:', ...tasks.map(taskFact)] : [])].join('\n');
   const meets = week.filter(isMeetingEntry).length;
-  const n = `${week.length} ${week.length === 1 ? 'fact' : 'facts'}${meets ? `, ${meets} of them from meetings` : ''}`;
-  return copyForMemory(text, week.map((e) => e.id), `Copied ${n}. Paste into a Claude chat, or bring them in with the memory import skill. They leave the Journal tomorrow.`);
+  const n = [week.length ? `${week.length} ${week.length === 1 ? 'fact' : 'facts'}${meets ? `, ${meets} of them from meetings` : ''}` : '',
+    tasks.length ? `${tasks.length} checked ${tasks.length === 1 ? 'task' : 'tasks'}` : ''].filter(Boolean).join(' and ');
+  if (!(await copyForMemory(text, week.map((e) => e.id), `Copied ${n}. Paste into a Claude chat, or bring them in with the memory import skill. Journal entries leave tomorrow; last week's checked tasks leave now.`))) return;
+  if (tasks.length) { await markTasksCopied(tasks); await loadToday(); }
 });
 // The text box grows with what's in it, so a page of drafts is all visible at once.
 // It starts as one line; Save shows only once there is something to save.

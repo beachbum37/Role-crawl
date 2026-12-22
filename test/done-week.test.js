@@ -30,3 +30,19 @@ test('checked tasks stay all week, then leave on Monday once copied', () => {
   mon.db.setCommitmentDone(b, true);
   assert.deepEqual(mon.today().done.filter((x) => x.kind === 'commitment').map((x) => [x.title, x.copied]), [['Refit the tail', false]]);
 });
+
+test('a monthly job checked in an earlier week leaves once copied, though its month goes on', () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-done-'));
+  const thu = createRelay({ configDir: CONFIG, dataDir, now: () => new Date(2026, 11, 3, 10) }); // Thursday Dec 3
+  const job = thu.today().open.find((x) => x.kind === 'routine' && /^\d{4}-\d{2}$/.test(x.period));
+  assert.ok(job, 'a monthly job is listed');
+  thu.db.setRoutineDone(job.period, job.id, true);
+  thu.db.raw.prepare('UPDATE routine_done SET done_at=? WHERE routine_id=?').run(new Date(2026, 11, 3, 9).toISOString(), job.id);
+
+  const mon = createRelay({ configDir: CONFIG, dataDir, now: () => new Date(2026, 11, 14, 9) }); // Monday Dec 14
+  const left = mon.today().done.filter((x) => x.id === job.id);
+  assert.deepEqual(left.map((x) => [x.last_week, x.copied]), [[true, false]]); // not copied: stays
+  mon.db.markRoutinesCopied([{ id: job.id, period: job.period }]);
+  assert.equal(mon.today().done.filter((x) => x.id === job.id).length, 0);
+  assert.ok(!mon.today().open.some((x) => x.id === job.id), 'still checked, not back on the open list');
+});
