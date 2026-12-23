@@ -309,6 +309,7 @@ function renderReview() {
 // ---------- sessions (checked = job-relevant = in Ask Relay's memory) ----------
 let showUnchecked = false;
 const resumeCmd = (s) => `${s.cwd ? `cd "${s.cwd}" && ` : ''}claude --resume ${s.id}`;
+const OTHER_APPS = ['ChatGPT', 'Copilot', 'Gemini'];
 function sessionCard(s) {
   const open = s.resumable ? 'Continue in Ask Relay' : 'Ask Relay about this';
   const dark = isDark(col(s.project));
@@ -316,10 +317,10 @@ function sessionCard(s) {
     + `<div class="m shead"><label class="chk" title="Job-relevant: Ask Relay remembers it"><input type="checkbox" data-flag="${esc(s.id)}"${s.included ? ' checked' : ''}>Job-relevant</label>`
     + `<select class="sproj" data-sproj="${esc(s.id)}" aria-label="Project for ${esc(s.title)}" title="${s.picked ? 'You filed it here. Pick Sort by keywords to undo.' : 'Filed by keywords. Pick a project to file it yourself.'}" style="${dark ? `background:${col(s.project)};color:#fff` : `color:${col(s.project)}`}">`
       + T.projects.map((p) => `<option${p.name === s.project ? ' selected' : ''}>${esc(p.name)}</option>`).join('')
-      + (s.picked ? '<option value="">Sort by keywords</option>' : '') + `</select><span>${s.source === 'claude.ai' ? 'claude.ai' : s.source === 'relay' ? 'Relay' : 'Claude Code'}</span><span style="margin-left:auto">${esc(shortDate(s.lastMoved))}</span></div>`
+      + (s.picked ? '<option value="">Sort by keywords</option>' : '') + `</select><span>${OTHER_APPS.includes(s.source) || s.source === 'claude.ai' ? esc(s.source) : s.source === 'relay' ? 'Relay' : 'Claude Code'}</span><span style="margin-left:auto">${esc(shortDate(s.lastMoved))}</span></div>`
     + `<div class="open-wrap"><button type="button" class="open" data-sid="${esc(s.id)}" title="${open}"><span class="t">${esc(s.title)}</span><span class="l">${esc(s.line)}</span></button></div>`
     + `<div class="btns"><button type="button" class="go" data-sid="${esc(s.id)}">${open}</button>`
-    + (s.url ? `<a class="go" href="${esc(s.url)}" target="_blank" rel="noopener">Open in Claude ↗</a>` : '')
+    + (s.url ? `<a class="go" href="${esc(s.url)}" target="_blank" rel="noopener">Open in ${OTHER_APPS.includes(s.source) ? esc(s.source) : 'Claude'} ↗</a>` : '')
     + (s.resumable ? `<button type="button" class="go" data-cmd="${esc(s.id)}" title="${esc(resumeCmd(s))}">Copy resume command</button>` : '')
     + `<button type="button" class="go" data-rename="${esc(s.id)}" title="Give this session the name you know it by">Rename</button>`
     + '</div></div>';
@@ -328,7 +329,7 @@ function renderSessions() {
   const names = ['All', ...T.projects.map((p) => p.name)];
   $('filt').innerHTML = names.map((n) => `<button type="button" data-f="${esc(n)}" aria-pressed="${filter === n}">${n === 'All' ? '' : `<span class="sw" style="background:${col(n)}"></span>`}${esc(n)}</button>`).join('');
   const words = $('sq').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const hay = (s) => [s.title, s.auto_title, s.line, s.project].join(' ').toLowerCase();
+  const hay = (s) => [s.title, s.auto_title, s.line, s.project, s.source].join(' ').toLowerCase();
   const inProj = (s) => (filter === 'All' || s.project === filter) && words.every((w) => hay(s).includes(w));
   const on = sessions.filter((s) => s.included && inProj(s));
   const off = sessions.filter((s) => !s.included && inProj(s));
@@ -357,10 +358,14 @@ document.addEventListener('change', async (ev) => {
 let caiState = {};
 async function loadCai() {
   const r = caiState = await api('/api/claude-ai');
-  $('pasteb').textContent = r.pasted ? `Edit pasted claude.ai notes (${r.pasted_chats} chats)` : 'Paste from claude.ai';
-  $('caib').textContent = r.imported ? 'Import a newer claude.ai export' : 'Import claude.ai chats';
-  $('caimsg').textContent = r.imported ? `${r.count} chats imported ${shortDate(r.imported)}. Re-import now and then to pick up new ones.` : 'Your claude.ai chats live online; import your data export to see them here.';
+  const pasted = [r.pasted && `claude.ai (${r.pasted_chats})`, ...Object.values(r.others ?? {}).filter((o) => o.pasted).map((o) => `${o.name} (${o.pasted_chats})`)].filter(Boolean);
+  $('pasteb').textContent = pasted.length ? `Edit pasted AI chat notes: ${pasted.join(', ')}` : 'Paste from an AI chat app';
+  const have = [r.imported && `claude.ai ${r.count} (${shortDate(r.imported)})`, ...Object.values(r.others ?? {}).filter((o) => o.imported).map((o) => `${o.name} ${o.count} (${shortDate(o.imported)})`)].filter(Boolean);
+  $('caib').textContent = 'Import chats: claude.ai, ChatGPT, Copilot, Gemini';
+  $('caimsg').textContent = have.length ? `Chats imported: ${have.join(' · ')}. Re-import now and then to pick up new ones.` : 'Your AI chats live online; import each app\'s data export to see them here.';
 }
+// Where each app's export comes from (none of them lets Relay read your chats directly).
+const EXPORT_HELP = 'Get each export from the app itself: claude.ai: Settings › Privacy › Export data. ChatGPT: Settings › Data controls › Export data (the .zip by email). Copilot: account.microsoft.com › Privacy › Copilot › Export all activity history (a .csv). Gemini: takeout.google.com › My Activity › Gemini Apps, format JSON (a .zip).';
 $('caib').addEventListener('click', () => $('caif').click());
 $('caif').addEventListener('change', async () => {
   const fs = [...$('caif').files];
@@ -396,10 +401,10 @@ $('caif').addEventListener('change', async () => {
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(j.error || r.statusText), { links: j.links });
     await loadSessions(); await loadCai();
-    $('caimsg').textContent = `Imported ${j.count} chats; ${j.included} look job-relevant and are checked. Search above to find any of them.`
+    $('caimsg').textContent = `Imported ${j.count} ${j.app ?? ''} ${j.count === 1 ? 'chat' : 'chats'}; ${j.included} ${j.included === 1 ? 'looks' : 'look'} job-relevant and ${j.included === 1 ? 'is' : 'are'} checked. Search above to find any of them.`
       + (j.missing?.length ? ` Not included: ${j.missing.join(', ')}. Pick those files too next time to add their chats.` : '');
   } catch (e) {
-    $('caimsg').textContent = 'Not imported: ' + e.message;
+    $('caimsg').textContent = 'Not imported: ' + e.message + ' ' + EXPORT_HELP;
     // Download links from the export's table of contents, if it has them.
     for (const l of e.links ?? []) {
       const a = document.createElement('a');
@@ -424,10 +429,17 @@ $('pasteb').addEventListener('click', () => {
   const f = $('pastef'), open = f.hidden;
   f.hidden = !open;
   $('pasteb').setAttribute('aria-expanded', String(open));
-  if (open) { $('pastet').value = caiState.pasted_text ?? ''; $('pastemsg').textContent = ''; $('pastet').focus(); }
+  if (open) { fillPaste(); $('pastet').focus(); }
 });
+const pasteApp = () => $('pasteapp').value; // '' = claude.ai
+const appName = () => (pasteApp() ? caiState.others?.[pasteApp()]?.name ?? pasteApp() : 'claude.ai');
+function fillPaste() {
+  $('pastet').value = (pasteApp() ? caiState.others?.[pasteApp()]?.pasted_text : caiState.pasted_text) ?? '';
+  $('pastemsg').textContent = '';
+}
+$('pasteapp').addEventListener('change', fillPaste);
 $('pastecopy').addEventListener('click', async () => {
-  try { await navigator.clipboard.writeText(CAI_PROMPT); $('pastemsg').textContent = 'Copied. Paste it into a new claude.ai chat, then copy Claude\'s answer back here.'; }
+  try { await navigator.clipboard.writeText(CAI_PROMPT); $('pastemsg').textContent = `Copied. Paste it into a new ${appName()} chat, then copy its answer back here.`; }
   catch { $('pastet').value ||= CAI_PROMPT; $('pastemsg').textContent = 'Copy the prompt from the box, then replace it with Claude\'s answer.'; }
 });
 $('pastef').addEventListener('submit', async (ev) => {
@@ -435,7 +447,7 @@ $('pastef').addEventListener('submit', async (ev) => {
   if ($('pastet').value.trim() === CAI_PROMPT) { $('pastemsg').textContent = 'That is the prompt. Paste Claude\'s answer here instead.'; return; }
   $('pastemsg').textContent = 'Saving…';
   try {
-    const r = await api('/api/claude-ai/paste', { text: $('pastet').value });
+    const r = await api('/api/claude-ai/paste', { text: $('pastet').value, app: pasteApp() });
     await loadSessions(); await loadCai();
     $('pastemsg').textContent = !r.chars ? 'Cleared.' : r.chats
       ? `Saved. ${r.chats} conversation${r.chats === 1 ? '' : 's'} added to sessions: ${r.titles.slice(0, 8).join('; ')}${r.chats > 8 ? ` and ${r.chats - 8} more` : ''}. Ask Relay reads the rest as background.`

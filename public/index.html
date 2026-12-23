@@ -49,11 +49,12 @@
     <div id="sessions" class="slist"></div>
     <button type="button" class="more" id="showun" hidden></button>
     <div id="unchecked" class="slist" hidden></div>
-    <div class="cai" id="cai"><button type="button" class="more" id="caib">Import claude.ai chats</button><input type="file" id="caif" accept=".zip,.json,.jsonl,.md,.txt" multiple hidden><span class="sub" id="caimsg"></span>
+    <div class="cai" id="cai"><button type="button" class="more" id="caib">Import claude.ai chats</button><input type="file" id="caif" accept=".zip,.json,.jsonl,.csv,.md,.txt" multiple hidden><span class="sub" id="caimsg"></span>
       <button type="button" class="greyb" id="promptb">Prompt for importing claude.ai notes</button>
       <button type="button" class="more" id="pasteb" aria-expanded="false">Paste from claude.ai</button>
       <form id="pastef" class="pastef" hidden>
-        <label class="sub" for="pastet">Paste text copied from claude.ai: your memory (Settings › Your Claude › Your memory › Manage, or ask Claude to write out what it remembers about you), or a list of chats Claude wrote for you. Lines with a claude.ai chat link become sessions; Ask Relay reads the rest as background.</label>
+        <label class="sub pasteapp">From <select id="pasteapp" aria-label="Which app the text is from"><option value="">claude.ai</option><option value="chatgpt">ChatGPT</option><option value="copilot">Copilot</option><option value="gemini">Gemini</option></select> Each app keeps its own pasted notes.</label>
+        <label class="sub" for="pastet">Paste text copied from the app: what it remembers about you, or a list of your chats it wrote for you (the grey prompt button above asks for one). Each conversation becomes a session; Ask Relay reads the rest as background.</label>
         <textarea id="pastet" rows="8" spellcheck="false"></textarea>
         <div class="row"><button type="submit" class="btn">Save</button><button type="button" class="more" id="pastecopy">Copy a prompt for claude.ai</button><span class="sub" id="pastemsg"></span></div>
       </form></div>

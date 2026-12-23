@@ -13,12 +13,14 @@ import { runClaude, consoleArgs, toClientEvent } from './lib/claude.js';
 import { readMail } from './lib/mail.js';
 import { readCalendar, otterArgs, otterPrompt, readOtterAnswer, otterListPrompt, readOtterList } from './lib/meetings.js';
 import { importExport, loadImported, savePasted, loadPasted, rereadPasted } from './lib/claudeai.js';
+import { detect, importOther, loadOther, savePastedOther, rereadPastedOther, PLATFORMS } from './lib/otherai.js';
 import { phoneConfig, phoneView, peerAllowed, hostAllowed, isLoopback, addresses, createPairing, newToken, hashToken, parseCookies, COOKIE } from './lib/phone.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG_DIR = process.env.RELAY_CONFIG_DIR ?? path.join(ROOT, 'config');
 const DATA_DIR = process.env.RELAY_DATA_DIR ?? path.join(ROOT, 'data');
 const CLAUDE_AI_DIR = path.join(DATA_DIR, 'claude-ai');
+const OTHER_AI_DIR = path.join(DATA_DIR, 'other-ai'); // ChatGPT, Copilot, Gemini
 const INTERNAL_DIR = path.join(DATA_DIR, 'internal'); // cwd for Relay's own background runs
 const MEMORY_FILE = path.join(DATA_DIR, 'memory.md');
 const MCP_FILE = path.join(DATA_DIR, 'mcp.json');
@@ -49,7 +51,7 @@ function sessionsModel(c = cfg(), all = false) {
     flags: db.sessionFlags(),
     titles: db.sessionTitles(),
     projectOf: db.sessionProjects(),
-    imported: loadImported(CLAUDE_AI_DIR).chats,
+    imported: [...loadImported(CLAUDE_AI_DIR).chats, ...loadOther(OTHER_AI_DIR).chats],
     all,
   });
 }
@@ -58,7 +60,7 @@ function refreshMemory(c = cfg()) {
   const text = buildMemory({
     cfg: c, today: relay.today(c), journal: db.journal(40), sessions: sessionsModel(c), backlog: db.backlog(),
     people: relay.peopleView(), priorities: relay.weekPriorities(), approvals: db.actions(['pending', 'draft_only']),
-    notes: loadPasted(CLAUDE_AI_DIR).text, meetings: relay.meetingsView(),
+    notes: [loadPasted(CLAUDE_AI_DIR).text, ...Object.values(loadOther(OTHER_AI_DIR).status).filter((x) => x.pasted_text).map((x) => `From ${x.name}:\n${x.pasted_text}`)].filter(Boolean).join('\n\n'), meetings: relay.meetingsView(),
   });
   writeMemory(MEMORY_FILE, text);
   return text;
@@ -413,11 +415,21 @@ async function importChats(req, res) {
       parts.push(chunk);
     }
     if (!size) throw new Error('No file arrived.');
-    const r = importExport(splitUpload(Buffer.concat(parts)), CLAUDE_AI_DIR);
+    const files = splitUpload(Buffer.concat(parts));
+    // ChatGPT, Copilot or Gemini, told apart by what the export holds; otherwise claude.ai.
+    const other = detect(files);
+    if (other) {
+      const r = importOther(other, OTHER_AI_DIR);
+      const inc = sessionsModel(cfg()).filter((x) => x.id.startsWith(`ext-${r.platform}-`)).length;
+      db.log({ actor: 'you', event: `${r.name} chats imported`, detail: `${r.count} chats · ${inc} job-relevant` });
+      refreshMemory();
+      return json(res, 200, { ok: true, app: r.name, count: r.count, included: inc, missing: [] });
+    }
+    const r = importExport(files, CLAUDE_AI_DIR);
     const inc = sessionsModel(cfg()).filter((x) => x.id.startsWith('cai-')).length;
     db.log({ actor: 'you', event: 'claude.ai chats imported', detail: `${r.count} chats · ${inc} job-relevant` });
     refreshMemory();
-    json(res, 200, { ok: true, count: r.count, included: inc, missing: r.missing ?? [] });
+    json(res, 200, { ok: true, app: 'claude.ai', count: r.count, included: inc, missing: r.missing ?? [] });
   } catch (e) { logError('POST /api/claude-ai/import', e); json(res, 400, { error: e.message, links: e.links ?? [] }); }
 }
 
@@ -488,12 +500,14 @@ const routes = {
   'GET /api/phone/view': (req, res) => json(res, 200, phoneView({ today: relay.today(), sessions: sessionsModel(cfg(), true), checkedOff: checkedOffNames() })),
   'GET /api/claude-ai': (req, res) => {
     const x = loadImported(CLAUDE_AI_DIR), p = loadPasted(CLAUDE_AI_DIR);
-    json(res, 200, { imported: x.imported, count: x.chats.length, pasted: p.saved, pasted_text: p.text, pasted_chats: p.chats.length });
+    json(res, 200, { imported: x.imported, count: x.chats.length, pasted: p.saved, pasted_text: p.text, pasted_chats: p.chats.length, others: loadOther(OTHER_AI_DIR).status });
   },
   // Text copied out of claude.ai, saved as a plain file. Replaces the last paste; empty clears it.
   'POST /api/claude-ai/paste': (req, res, body) => {
-    const r = savePasted(body.text, CLAUDE_AI_DIR, cfg().projects.map((p) => p.name));
-    db.log({ actor: 'you', event: 'claude.ai notes pasted', detail: `${r.chars} characters · ${r.chats} chat links` });
+    const app = PLATFORMS[body.app] ? body.app : null; // ChatGPT, Copilot or Gemini; none = claude.ai
+    const names = cfg().projects.map((p) => p.name);
+    const r = app ? savePastedOther(app, body.text, OTHER_AI_DIR, names) : savePasted(body.text, CLAUDE_AI_DIR, names);
+    db.log({ actor: 'you', event: `${app ? PLATFORMS[app].name : 'claude.ai'} notes pasted`, detail: `${r.chars} characters · ${r.chats} chats` });
     refreshMemory();
     json(res, 200, { ok: true, ...r });
   },
@@ -560,7 +574,7 @@ const routes = {
   'POST /api/commitments/move': (req, res, b) => ok(res, relay.moveTask(String(b.id), Number(b.dir))),
   'POST /api/projects': (req, res, b) => {
     const projects = relay.setProjects(b.projects);
-    rereadPasted(CLAUDE_AI_DIR, projects.map((p) => p.name)); // headings named like a new project now count
+    rereadPasted(CLAUDE_AI_DIR, projects.map((p) => p.name)); rereadPastedOther(OTHER_AI_DIR, projects.map((p) => p.name)); // headings named like a new project now count
     refreshMemory();
     ok(res, { projects });
   },
@@ -693,6 +707,6 @@ server.listen(port, listenHost, () => {
     const st = phoneStatus();
     console.log(st.urls.length ? `Phone: open ${st.urls[0].url}${st.urls[0].adapter ? ` (${st.urls[0].adapter})` : ''} and pair with the code from Phone on your PC.` : (phoneConfig(cfg().relay).allow === 'lan' ? 'Phone access is on, but this PC has no Wi-Fi or network address. Is it connected?' : 'Phone access is on, but no Tailscale address was found on this PC. Is Tailscale running?'));
   }
-  try { rereadPasted(CLAUDE_AI_DIR, cfg().projects.map((p) => p.name)); } catch (e) { logError('re-reading pasted claude.ai notes', e); }
+  try { rereadPasted(CLAUDE_AI_DIR, cfg().projects.map((p) => p.name)); rereadPastedOther(OTHER_AI_DIR, cfg().projects.map((p) => p.name)); } catch (e) { logError('re-reading pasted claude.ai notes', e); }
   try { refreshMemory(); } catch (e) { console.warn('Memory digest not built yet:', e.message); }
 });
